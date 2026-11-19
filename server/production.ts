@@ -178,7 +178,8 @@ export function startDraft(videoId: string, opts: { storyboardVersionId: string;
         shots: version.storyboard.shots.map(({ id, startS, endS, visual, dialogue, onScreenText, audio }) => ({ id, startS, endS, visual, dialogue, onScreenText, audio })),
         assets: assets.map(toPlanAsset),
         aspect: version.storyboard.aspect,
-        current: parent?.edl ? { ...parent.edl, notes: parent.notes } : null,
+        // Carry the editor's own notes forward, not the measurements of the previous render.
+        current: parent?.edl ? { ...parent.edl, notes: parent.notes.filter((n) => !/^(Draft runs|Planned with|On-screen text was not burned)/.test(n)) } : null,
         instruction: opts.instruction,
       };
       let plan: PlanOut;

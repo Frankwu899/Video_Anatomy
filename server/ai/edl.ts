@@ -57,29 +57,44 @@ function trimFor(asset: PlanAsset | undefined, planned: number) {
 
 export function planEdit(input: PlanInput): PlanOut {
   const visual = input.assets.filter((a) => a.kind === 'video' || a.kind === 'image');
-  const used = new Set<string>();
   const notes: string[] = [];
+  // Pass 1: assets made or named for a specific shot are reserved for it.
+  const chosen = new Map<string, { asset: PlanAsset; reason: string }>();
+  const used = new Set<string>();
+  for (const [rule, reason] of [
+    [(a: PlanAsset, shotId: string) => a.shotId === shotId, 'Generated for this shot'],
+    [(a: PlanAsset, shotId: string) => new RegExp(`(^|[^a-z0-9])${shotId}([^0-9]|$)`, 'i').test(a.name), 'File name matches the shot'],
+  ] as const) {
+    for (const shot of input.shots) {
+      if (chosen.has(shot.id)) continue;
+      const asset = visual.find((a) => !used.has(a.id) && rule(a, shot.id));
+      if (asset) {
+        chosen.set(shot.id, { asset, reason });
+        used.add(asset.id);
+      }
+    }
+  }
+  // Pass 2: remaining shots take the remaining footage in order; video before stills.
+  for (const shot of input.shots) {
+    if (chosen.has(shot.id)) continue;
+    const free = visual.filter((a) => !used.has(a.id));
+    const asset = free.find((a) => a.kind === 'video') ?? free[0];
+    if (asset) {
+      chosen.set(shot.id, { asset, reason: 'Next unused asset' });
+      used.add(asset.id);
+    }
+  }
   const clips: PlanClip[] = input.shots.map((shot) => {
     const planned = Math.max(0.5, shot.endS - shot.startS);
-    const free = visual.filter((a) => !used.has(a.id));
-    const tagged = free.find((a) => a.shotId === shot.id);
-    const named = free.find((a) => a.name.toLowerCase().includes(shot.id.toLowerCase()));
-    const asset = tagged ?? named ?? free.find((a) => a.kind === 'video') ?? free[0];
-    if (!asset) {
+    const pick = chosen.get(shot.id);
+    if (!pick) {
       notes.push(`${shot.id}: no eligible asset — a labelled placeholder is shown instead.`);
       return { shotId: shot.id, assetId: null, inS: 0, outS: round(planned), text: shot.onScreenText, reason: 'No eligible asset' };
     }
-    used.add(asset.id);
-    const trim = trimFor(asset, planned);
+    const { asset, reason } = pick;
     if (asset.kind === 'video' && asset.durationS && asset.durationS + 0.05 < planned)
       notes.push(`${shot.id}: "${asset.name}" is shorter than the planned ${planned.toFixed(1)} s, so the shot runs short.`);
-    return {
-      shotId: shot.id,
-      assetId: asset.id,
-      ...trim,
-      text: shot.onScreenText,
-      reason: tagged ? 'Generated for this shot' : named ? 'File name matches the shot' : 'Next unused asset',
-    };
+    return { shotId: shot.id, assetId: asset.id, ...trimFor(asset, planned), text: shot.onScreenText, reason };
   });
   const music = input.assets.find((a) => a.kind === 'audio') ?? null;
   const wantsMusic = input.shots.some((s) => /music|track|beat|score/i.test(s.audio));

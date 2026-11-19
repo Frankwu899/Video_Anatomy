@@ -321,6 +321,7 @@ export function coreRoutes(r: Router) {
       patch.folderId = nextFolder;
     }
     if (selected !== undefined) {
+      if (selected && (x.origin === 'draft' || x.origin === 'generated')) throw new HttpError(409, 'Generated clips and assembled drafts are outputs, not source evidence, so they cannot be analysed as references.');
       if (selected && x.kind !== 'video' && x.kind !== 'audio') throw new HttpError(409, 'Only video and audio files can be selected for analysis.', x.kind === 'link' ? 'Acquire this link first.' : undefined);
       patch.selected = selected;
     }
@@ -338,7 +339,7 @@ export function coreRoutes(r: Router) {
       if (x.projectId !== project.id) continue;
       if (action === 'trash') trashItem('resource', id);
       else if (action === 'move' && folderId) q.update('resources', id, { folderId, name: uniqueName('resource', project.id, folderId, x.name, id) });
-      else if (action === 'select' && (x.kind === 'video' || x.kind === 'audio')) q.update('resources', id, { selected: true });
+      else if (action === 'select' && (x.kind === 'video' || x.kind === 'audio') && x.origin !== 'draft' && x.origin !== 'generated') q.update('resources', id, { selected: true });
       else if (action === 'deselect') q.update('resources', id, { selected: false });
     }
     res.json(libraryState(project.id));
