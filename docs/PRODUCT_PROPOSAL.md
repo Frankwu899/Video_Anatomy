@@ -188,7 +188,7 @@ No single model is required. Model names are settings, and *Settings → Test* v
 3. *Frame reading* — per image; capped at 16 frames per source by default.
 4. *Reasoning* — a handful of text calls per project; the evidence for a long video is the biggest input.
 
-No dollar figures are given here because none have been measured. Every job records its provider, model, call count, tokens, audio seconds and wall time, so the first real run produces actual numbers — see [VALIDATION.md](VALIDATION.md#first-real-provider-run).
+No dollar figures are given here. Every job records its provider, model, call count, tokens, audio seconds and wall time, and the first real run produced actual quantities: about 10,500 input and 4,000 output tokens on `gpt-5.4-mini` plus 20 seconds of transcription for one short reference taken from intake to a revised edit plan — see [VALIDATION.md](VALIDATION.md#real-openai-run--19-november-2026). Multiply by your provider's current prices; longer references scale mainly with audio minutes and transcript length.
 
 ---
 
@@ -229,7 +229,7 @@ What changes when the origin or device changes: with A, nothing — the data sta
 
 | Stage | Scope | State in this repository | What validation remains |
 | --- | --- | --- | --- |
-| **1. Local core** | Projects, context reuse, Brief, Library, Trash, recognition, Review, Insights, Plan, Storyboard, CSV, export/import | Built. Behaviour tests and a browser smoke test pass against the synthetic provider | **A real-provider run**: transcript completeness on real footage in English and Chinese; analysis usefulness judged by a professional; measured cost and latency |
+| **1. Local core** | Projects, context reuse, Brief, Library, Trash, recognition, Review, Insights, Plan, Storyboard, CSV, export/import | Built. Behaviour tests and a browser smoke test pass against the synthetic provider; one real OpenAI run passed on a short clip with known content | **Real footage**: transcript completeness on permitted videos in English and Chinese with music and natural voices; analysis usefulness judged by a professional; cost per reference at realistic lengths |
 | **2. Discovery** | YouTube search + chart + metrics; search links for TikTok/Instagram; paste-URL for all three | Built. Ranking tested against a fake API | Run with a real YouTube key; try yt-dlp on five public URLs per platform and record success, failure reason and time |
 | **3. AI production** | Editing agent with revisions; Higgsfield generation | Editing built and render-tested. Generation built, never called | One generated clip end to end, after the billing question is settled; one draft from real footage reviewed for whether the edit is sensible |
 | **4. URL access** | Tunnel + access control | Not built | Decide the option; add a passcode; test from a second device |

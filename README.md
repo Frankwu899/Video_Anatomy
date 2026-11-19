@@ -15,18 +15,18 @@ Video Anatomy is a course project (COMM586). It is for marketers, agency strateg
 | Area | Status |
 | --- | --- |
 | Projects, reusable brand/product context, duplicate, Trash, export/import | Built and covered by automated tests |
-| Brief conversation with a bounded "grill-me" intake (max two proactive questions) | Built; budget enforced by the server and tested |
+| Brief conversation with a bounded "grill-me" intake (max two proactive questions) | Built; budget enforced by the server and tested. Run once against OpenAI |
 | Library: folders, list/grid, search, sort, multi-select, upload, link records | Built and tested |
-| Recognition: transcript, on-screen text, sampled-frame notes, partial results, targeted retry | Built; pipeline tested with a synthetic provider. **Not yet run against OpenAI** |
+| Recognition: transcript, on-screen text, sampled-frame notes, partial results, targeted retry | Built and tested. Run once against OpenAI on a short clip with known content: transcript and captions complete. **Not benchmarked on real footage** |
 | Source Review: shared-playhead timeline, search, corrections that keep the original | Built; browser-tested |
-| Insights: structure flow, 3–5 key insights, citations that open the source moment | Built; **quality depends on the real model and is not yet evaluated** |
-| Plan: topics, optional Series, two directions, per-version approval, Storyboard Sheet, CSV | Built and tested end to end |
-| Produce: editing agent (plan → validate → render) with revisions | Built; rendering tested with real ffmpeg |
+| Insights: structure flow, 3–5 key insights, citations that open the source moment | Built; run once against OpenAI with every citation landing on real evidence. **Quality not yet judged by a professional** |
+| Plan: topics, optional Series, two directions, per-version approval, Storyboard Sheet, CSV | Built and tested end to end; directions and storyboard run once against OpenAI |
+| Produce: editing agent (plan → validate → render) with revisions | Built; rendering tested with real ffmpeg; planning and one revision run once against OpenAI |
 | Produce: AI video generation through Higgsfield | Written from Higgsfield's API docs. **Never called — unverified** |
 | Discovery: YouTube search + "most popular" chart + public metrics | Ranking logic tested against a fake API. **Not yet run against YouTube** |
 | Paste-a-URL acquisition (YouTube / TikTok / Instagram via yt-dlp) | Written. **Not yet run** — the build environment could not reach those hosts |
 
-The distinction matters: a passing test with a synthetic provider proves the workflow, storage and recovery rules. It says nothing about recognition accuracy, analysis quality or platform coverage. See [docs/VALIDATION.md](docs/VALIDATION.md) for exactly what was and was not exercised, and a short checklist for your first real-provider run.
+The distinction matters: a passing test with a synthetic provider proves the workflow, storage and recovery rules. One real run on a 20-second clip proves the OpenAI integration works. Neither says how well it handles your footage, whether the analysis is good, or anything about Higgsfield, YouTube, TikTok or Instagram. See [docs/VALIDATION.md](docs/VALIDATION.md) for exactly what was and was not exercised, and a short checklist for your first real-provider run.
 
 ## Quick start
 
@@ -118,6 +118,7 @@ Runs the API (port 4317) and the Vite dev server (port 5173) with reload.
 | `npm run typecheck` | TypeScript across server, web and tests |
 | `npm test` | Behaviour tests for the PRD acceptance scenarios (synthetic provider, real ffmpeg) |
 | `npm run test:e2e` | Browser smoke test of the whole journey (needs Playwright, see below) |
+| `npm run smoke:provider` | **Calls OpenAI for real** (a few cents): runs intake → recognition → analysis → plan → edit on a clip with known content, or on a video you pass, and prints results with token and time measurements |
 | `npm run build` | Production build of the web app |
 | `npm run check` | Typecheck + tests + build — what CI runs |
 | `npm run doctor` | Checks Node, ffmpeg, yt-dlp, fonts and configured keys. No network calls |

@@ -9,15 +9,42 @@ The PRD asks that automated tests, synthetic fixtures, real provider tests and o
 | Automated behaviour tests, synthetic provider | **40 passing** (`npm test`) | Workflow rules, persistence, recovery, Trash, export/import, CSV, edit planning |
 | Real ffmpeg in those tests | Yes | Probing, audio chunking, frame sampling, draft rendering and revision produce playable files |
 | Browser smoke test (`npm run test:e2e`) | **Passing** in headless Chromium | The interface completes the reference → storyboard → draft journey with no console errors |
-| Real OpenAI calls | **Not run** | — |
+| Real OpenAI calls (`npm run smoke:provider`) | **One run, all 22 checks passed** (2026-11-19) | The OpenAI integration works end to end on one short, clean, synthetic-speech clip. Not a benchmark |
 | Real Higgsfield calls | **Not run** | — |
 | Real YouTube Data API calls | **Not run** | — |
 | Real yt-dlp acquisition | **Not run** | — |
 | Observed use by a professional | **Not done** | — |
 
-**Why the real-provider rows are empty.** The environment this was built in blocks outbound connections to `api.openai.com`, `api.higgsfield.ai`, `googleapis.com`, `youtube.com`, `tiktok.com` and `instagram.com`, and no credentials were present. Those integrations are written from the providers' documentation and have never executed. Treat them as unverified until the checklist below has been run.
+**Why three rows are still empty.** The environment this was built in blocks outbound connections to `api.higgsfield.ai`, `googleapis.com`, `youtube.com`, `tiktok.com` and `instagram.com`. Those integrations are written from the providers' documentation and have never executed. Treat them as unverified until the checklist below has been run.
 
-No claim is made about recognition accuracy, analysis quality, generation fidelity, platform coverage, cost, speed, or usability.
+No claim is made about recognition accuracy on real footage, analysis quality as judged by a professional, generation fidelity, platform coverage, or usability.
+
+## Real OpenAI run — 19 November 2026
+
+One run of `npm run smoke:provider` with the owner's key, default models (`gpt-5.4-mini` for reasoning and frames, `whisper-1` for speech).
+
+**The fixture.** A 20-second clip built by the script so the right answers are known in advance: six sentences synthesised one at a time with OpenAI text-to-speech and placed at known times — five English, one Mandarin — over three colour cards, each with one burned-in caption. This is clean, single-voice, synthetic speech with no music. It is the easy case.
+
+| Step | Result | Calls | Tokens in / out | Time |
+| --- | --- | --- | --- | --- |
+| Intake, complete brief | No question asked; 10 Brief entries drafted, including the permitted claim under *Claims* | 1 | 1,275 / 412 | 3.6 s |
+| Intake, one vague line | Exactly one question (the objective), with a reason | 1 | 1,195 / 204 | 1.8 s |
+| Recognition | Speech and frames complete: 7 speech segments, 6 frame notes, 6 on-screen text items | 2 + 20 s audio | 2,046 / 234 | 4.4 s |
+| Analysis, no Brief | 4 insights, 8 citations, all on recognised evidence; audience stated as "not evident from the source beyond…" | 1 | 1,539 / 1,408 | 10.3 s |
+| Directions | Two, differing in mechanism ("Promise, problem, proof" vs "Test first, explain after"); both list assumptions | 1 | 1,002 / 471 | 4.5 s |
+| Storyboard, 20 s | 5 contiguous shots ending at 20 s; labelled generic; product facts left as bracketed placeholders | 1 | 878 / 677 | 5.2 s |
+| Edit plan | 3 uploaded clips placed by name/meaning; 2 shots left as placeholders rather than reusing footage | 1 | 1,157 / 283 | 2.6 s |
+| Edit revision ("opening half as long") | Opening 3.0 s → 1.5 s; other shots unchanged | 1 | 1,449 / 283 | 2.0 s |
+
+Measured against the known script:
+
+- **Transcript completeness:** 100% of English words and 100% of Mandarin characters present. The Mandarin sentence inside English speech was transcribed in Chinese.
+- **Navigation:** three probed lines were each found in a segment overlapping or within one second of where they were spoken. Segment boundaries came back on whole seconds — phrase-level, as the requirement asks, not frame-level.
+- **On-screen text:** all three captions transcribed exactly.
+
+**What this does and does not show.** It shows the request formats, model names, JSON handling, budget enforcement and post-processing work against the real API, and gives first usage numbers: the whole journey for one short reference took about 10,500 input and 4,000 output tokens on a small model plus 20 seconds of transcription. It does **not** show how recognition holds up with music, accents, overlapping voices, fast cuts or long files, and nobody with professional judgement has assessed whether the insights are *good*. One run is also one sample: model output varies.
+
+One thing worth a look in the output: the analysis returned beats that overlap (a "Proof claim" beat 12–18 s and a "Call to action" beat 15–20 s). They are displayed as returned.
 
 ## What the automated tests cover
 
@@ -44,16 +71,22 @@ Also covered: requests from another origin or host are refused; Chinese file nam
 
 ## What the tests cannot tell you
 
-- Whether `whisper-1` transcribes your footage completely, especially Mandarin, mixed-language speech, or speech over music.
+- Whether `whisper-1` transcribes *your* footage completely — real voices, speech over music, accents, long files. (The real run above covers only clean synthetic speech.)
 - Whether sixteen sampled frames are enough to describe a fast-cut video.
 - Whether the analysis is insightful, or whether its citations point at the *right* moment rather than merely a real one. The check performed is that evidence exists near the cited time — not that it supports the claim.
 - Whether the directions are genuinely different and usable.
-- Whether the model follows the skill instructions as written. The Demo provider is rule-based and always obeys.
+- Whether the model follows the skill instructions every time. It did in the single real run above; the Demo provider used by the automated tests is rule-based and always obeys.
 - Anything about Higgsfield, YouTube, TikTok or Instagram behaviour.
 
-## First real-provider run
+## Running it on your own footage
 
-About fifteen minutes. Do it on a short, permitted video first.
+The scripted check is one command (a few cents; pass a file to use your own video instead of the fixture):
+
+```bash
+npm run smoke:provider -- path/to/reference.mp4
+```
+
+By hand in the app, about fifteen minutes. Use a short, permitted video first.
 
 1. **Key and models.** Settings → enter the OpenAI key → **Test**. If a model is reported missing, change it and test again.
 2. **Recognition.** Upload a 30–60 second video with clear speech → Review → Recognise. Check: are all phrases present? Do timestamps land on the right sentence? Are captions captured under *On-screen text*?
@@ -79,7 +112,7 @@ If a step fails, the message shown is the place to start; the terminal running t
 ## Known gaps to close before relying on it
 
 - Higgsfield request and response fields are taken from documentation summaries. The response parser looks for `video.url` and falls back to any video link in the reply, but the first real call may still need an adjustment.
-- OpenAI calls use JSON mode with server-side validation rather than strict structured outputs. If a model returns a malformed reply, the user sees a retry prompt and nothing is saved.
+- OpenAI calls use JSON mode with server-side validation rather than strict structured outputs. Every reply in the real run parsed, but if a model returns a malformed reply, the user sees a retry prompt and nothing is saved.
 - Large files: the upload limit defaults to 2 GB and the request is held in one piece; multi-gigabyte sources have not been tried.
 - Interface checks were done at 1440×900 and 820×900 in Chromium only. Safari and Firefox have not been opened.
 - No screen-reader pass has been done. Semantics follow the guidance described in DEVELOPMENT.md, but that is not the same as testing with assistive technology.

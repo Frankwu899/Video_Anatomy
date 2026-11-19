@@ -30,12 +30,15 @@ export function tools(refresh = false) {
   const font =
     [
       process.env.VA_FONT_FILE,
+      // Prefer fonts that cover Chinese as well as Latin, so on-screen text renders in both.
       '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
+      '/System/Library/Fonts/PingFang.ttc',
       '/System/Library/Fonts/Supplemental/Arial.ttf',
       '/System/Library/Fonts/Helvetica.ttc',
       'C:\\Windows\\Fonts\\msyh.ttc',
       'C:\\Windows\\Fonts\\arial.ttf',
       '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+      '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
       '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
       '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
       '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',

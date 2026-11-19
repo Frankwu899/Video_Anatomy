@@ -19,7 +19,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "tsx --disable-warning=ExperimentalWarning tests/e2e/smoke.ts",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "smoke:provider": "tsx --disable-warning=ExperimentalWarning scripts/provider-smoke.ts"
   },
   "dependencies": {
     "express": "^5.3.0",

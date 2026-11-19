@@ -18,8 +18,9 @@ First working version of the local-first workflow.
 - Optional AI production: an editing agent that plans, validates and renders drafts with ffmpeg and revises them on request; Higgsfield text-to-video generation per shot.
 - Discovery with YouTube search, the platform's most-popular chart and public metrics; labelled search links for TikTok and Instagram; paste-a-URL acquisition through yt-dlp.
 - Demo mode: a synthetic provider for trying the workflow without credentials or cost.
-- Behaviour tests for the PRD acceptance scenarios and a browser smoke test.
+- Behaviour tests for the PRD acceptance scenarios, a browser smoke test, and a real-provider smoke test (`npm run smoke:provider`).
 
 ### Not yet verified
 
-- Calls to OpenAI, Higgsfield, the YouTube Data API and yt-dlp have not been run. See `docs/VALIDATION.md`.
+- Calls to Higgsfield, the YouTube Data API and yt-dlp have not been run.
+- OpenAI has been run once, on a short synthetic-speech clip. Real footage has not been benchmarked. See `docs/VALIDATION.md`.
