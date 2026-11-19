@@ -2,6 +2,13 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.3] — 2026-11-19
+
+### Fixed
+
+- Mac setup crashed with `tool?: unbound variable` on macOS's built-in bash 3.2 before installing yt-dlp and the app's components, so the app never started. Fixed, and the build now refuses scripts with the same pattern.
+- yt-dlp is optional: if it cannot be installed, setup continues and the app starts.
+
 ## [0.1.2] — 2026-11-19
 
 ### Fixed

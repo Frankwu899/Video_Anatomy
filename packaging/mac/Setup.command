@@ -60,8 +60,15 @@ if [ -n "$NEED" ]; then
   fi
   if has brew; then
     for tool in $NEED; do
-      miss "Installing $tool…"
-      brew install "$tool" && ok "$tool installed" || { fail "$tool could not be installed."; PROBLEMS=1; }
+      miss "Installing ${tool}..."
+      if brew install "$tool"; then
+        ok "${tool} installed"
+      elif [ "$tool" = "yt-dlp" ]; then
+        # Optional: only needed to download videos from a link. The app works without it.
+        miss "yt-dlp could not be installed. Everything works except downloading from a link."
+      else
+        fail "${tool} could not be installed."; PROBLEMS=1
+      fi
     done
   else
     fail "Homebrew is not available, so$NEED could not be installed."

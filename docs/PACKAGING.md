@@ -31,7 +31,9 @@ Exactly three things at the top besides `app/`: **a readme, a setup/environment 
 5. **Least privilege.** Node.js is a private, checksum-verified download that needs no password. Only Homebrew (for ffmpeg and yt-dlp) may ask for one, and the readme says so in advance.
 6. **First start never depends on double-click.** macOS blocks unsigned scripts from a downloaded zip (and newer versions removed the right-click → Open bypass), so the readme's first-start instruction is `bash` + drag the file into Terminal. Every script then removes the quarantine flag and restores run permission for the whole folder, so double-click works afterwards.
 7. **The readme covers:** the Terminal first start, what is in the folder, what Setup installs, where work is kept, updating, and troubleshooting.
-8. **The web app is prebuilt** (`app/dist`), so the teammate's Mac never compiles anything.
+8. **Scripts must run on macOS's bash 3.2.** No bash 4 features, and write `${name}` (with braces) before any non-ASCII character — 3.2 otherwise reads the character as part of the variable name. The build script checks for this.
+9. **Optional tools never block.** If yt-dlp cannot be installed, setup still finishes and the app starts.
+10. **The web app is prebuilt** (`app/dist`), so the teammate's Mac never compiles anything.
 
 ## Sources
 

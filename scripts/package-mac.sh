@@ -10,6 +10,12 @@ OUT="release"
 STAGE="$OUT/stage/Video Anatomy"
 ZIP="$OUT/Video-Anatomy-$VERSION-mac.zip"
 
+# macOS ships bash 3.2, which reads a multibyte character right after $name as part of
+# the variable name ("unbound variable"). Require ${name} before any non-ASCII character.
+if grep -nP '\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]' packaging/mac/*.command packaging/mac/common.sh; then
+  echo "Refusing to package: write \${name} before non-ASCII characters (macOS bash 3.2)." >&2; exit 1
+fi
+
 echo "Building web app…"
 npm run -s build >/dev/null
 
