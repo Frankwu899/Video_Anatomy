@@ -1,0 +1,50 @@
+# Handover
+
+For whoever continues this work — a person, or a coding agent on another machine. Written 19 November 2026.
+
+## Where things are
+
+- Repository: `Frankwu899/Video_Anatomy`, branch `main` (the same commits are on `claude/epic-thompson-ccyppg`).
+- Start here: `README.md`, then `CLAUDE.md` (rules for coding agents), `docs/PRD.md` (requirements), `docs/VALIDATION.md` (what is and is not proven).
+
+```bash
+git clone https://github.com/Frankwu899/Video_Anatomy.git
+```
+
+```bash
+cd Video_Anatomy && npm install && npm run doctor
+```
+
+```bash
+npm run dev
+```
+
+## State
+
+- The full PRD workflow is built: Brief, Library, Review, Insights, Plan, Produce.
+- 40 automated tests and a browser smoke test pass. OpenAI was run for real on a short synthetic clip with `gpt-6.1-sol` (the owner's model) and `whisper-1`.
+- **Never run against the real service:** Higgsfield generation, YouTube Discovery, yt-dlp downloads.
+- Mac package: `npm run package:mac` → `release/Video-Anatomy-<version>-mac.zip`. Standard in `docs/PACKAGING.md`.
+
+## Decisions already made by the owner
+
+- Keep the MIT licence.
+- Model: `gpt-6.1-sol`.
+- Downloading web videos by URL is allowed, from any site.
+- Higgsfield: only plan credits are confirmed; API access is unknown. Generation testing is deferred.
+- Every zip for teammates must contain a readme, a setup/environment check that installs what is missing, and the software.
+
+## Open items, most useful first
+
+1. **Confirm the 0.1.1 Mac zip starts on a real Mac.** Version 0.1.0 could not be opened by double-click. 0.1.1 starts from Terminal the first time and then unlocks itself. Not yet confirmed on macOS; the Homebrew install step has also never been observed.
+2. Run recognition and analysis on real, permitted footage (English and Chinese, with music) and have a professional judge the insights. See `docs/VALIDATION.md`.
+3. Install yt-dlp and try real URL downloads; add a YouTube Data API key and try Discovery.
+4. Test Higgsfield generation once API access is settled. Fallback: generate on the website, upload clips into Production Assets.
+5. On GitHub, set `main` as the default branch (Settings → Branches).
+6. Not built: narration (text-to-speech) in drafts; Windows package; Apple signing.
+
+## Things that are easy to get wrong
+
+- The OpenAI key used for the cloud test is stored in a cloud environment, not in the repo. On a Mac, enter a key in the app's Settings (or `.env`).
+- App data on a packaged Mac install lives in `~/Library/Application Support/Video Anatomy/`, not in the unzipped folder. A developer checkout uses `./data`.
+- After changing the model or any `skills/*/SKILL.md`, run `npm run smoke:provider` (real, paid calls). A stronger model changed intake behaviour once already.

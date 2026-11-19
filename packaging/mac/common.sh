@@ -58,3 +58,13 @@ find_node() {
 
 deps_ok()  { [ -d "$APP_DIR/node_modules/express" ] && [ -d "$APP_DIR/node_modules/tsx" ] && [ "$APP_DIR/node_modules/.package-lock.json" -nt "$APP_DIR/package-lock.json" ]; }
 has()      { command -v "$1" >/dev/null 2>&1; }
+
+# macOS marks everything from a downloaded zip as "quarantined" and may drop the
+# run permission. Once any script here has been started from Terminal, clear both
+# for the whole folder so double-clicking works from then on.
+repair_package() {
+  [ "$OS" = "darwin" ] && xattr -dr com.apple.quarantine "$PKG_ROOT" 2>/dev/null
+  chmod +x "$PKG_ROOT/Setup.command" "$PKG_ROOT/Start Video Anatomy.command" 2>/dev/null
+  return 0
+}
+repair_package

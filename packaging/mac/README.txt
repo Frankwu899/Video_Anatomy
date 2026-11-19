@@ -5,30 +5,38 @@ Understand reference videos, develop your own direction, and build a
 shootable storyboard. Everything runs and is stored on your own Mac.
 
 
-START IN TWO STEPS
-------------------
+START (first time: 3 steps, about a minute of your attention)
+--------------------------------------------------------------
+
+macOS blocks double-clicking programs that come from a downloaded zip and
+are not from the App Store. So the FIRST start is done from Terminal. This
+works on every macOS version and needs no settings changes.
 
 1. Unzip, and move the "Video Anatomy" folder somewhere you will keep it
-   (Applications or Documents — not Downloads).
+   (Documents or Applications — not Downloads).
 
-2. Open the folder and double-click:
+2. Open the Terminal app (press Command-Space, type "Terminal", press Return).
+
+3. In the Terminal window type the four letters   bash   and then a SPACE.
+   Do not press Return yet. Now drag the file
 
         Start Video Anatomy.command
 
-   The first time, macOS will say it "cannot be opened because it is from an
-   unidentified developer". That is expected for software that is not from
-   the App Store. Do this once:
+   from the folder into the Terminal window. A long path appears after
+   "bash ". Press Return.
 
-        Right-click (or Control-click) the file  →  Open  →  Open
+That is all. Setup runs by itself the first time (2–5 minutes, needs
+internet), then the app opens in your browser at http://localhost:4317
 
-   If there is no "Open" button: Apple menu → System Settings →
-   Privacy & Security → scroll down → "Open Anyway".
-
-   The first start also runs the setup (about 2–5 minutes, needs internet).
-   After that, starting takes a few seconds.
-
-The app opens in your browser at http://localhost:4317
 Keep the Terminal window open while you work. Close it to quit.
+
+
+EVERY TIME AFTER THAT
+---------------------
+
+Just double-click  Start Video Anatomy.command.
+(The first start unlocked the folder, so macOS no longer blocks it.)
+If double-clicking is ever blocked again, repeat step 3 above.
 
 
 WHAT IS IN THIS FOLDER
@@ -88,11 +96,10 @@ To open that folder: in Finder choose Go → Go to Folder… and paste the path.
 IF SOMETHING GOES WRONG
 -----------------------
 
-  "…is damaged and can't be opened", or nothing happens on double-click
-      Open the Terminal app, type the line below followed by a space, drag
-      the "Video Anatomy" folder into the window, and press Return:
-
-          xattr -dr com.apple.quarantine
+  Double-clicking does nothing, or macOS says it "cannot be opened",
+  "is damaged", or "you do not have appropriate access privileges"
+      Start it from Terminal as in step 3 above:  type  bash  and a space,
+      drag the file into the Terminal window, press Return.
 
   Setup stopped part-way
       Run Setup.command again. Finished steps are skipped.

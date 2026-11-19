@@ -1,6 +1,6 @@
 {
   "name": "video-anatomy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Local-first creative workflow: understand reference videos, develop original directions, and hand off a shootable storyboard.",
   "type": "module",

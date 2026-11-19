@@ -29,8 +29,9 @@ Exactly three things at the top besides `app/`: **a readme, a setup/environment 
 3. **User data lives outside the package**, in `~/Library/Application Support/Video Anatomy/`. A new zip finds existing projects and keys automatically, and deleting the unzipped folder loses nothing.
 4. **Nothing personal ships.** No `data/`, `.env`, `settings.json`, database or `node_modules`. The build script refuses to package if it finds any.
 5. **Least privilege.** Node.js is a private, checksum-verified download that needs no password. Only Homebrew (for ffmpeg and yt-dlp) may ask for one, and the readme says so in advance.
-6. **The readme covers:** two-step start, the macOS "unidentified developer" prompt, what is in the folder, what Setup installs, where work is kept, updating, and troubleshooting.
-7. **The web app is prebuilt** (`app/dist`), so the teammate's Mac never compiles anything.
+6. **First start never depends on double-click.** macOS blocks unsigned scripts from a downloaded zip (and newer versions removed the right-click → Open bypass), so the readme's first-start instruction is `bash` + drag the file into Terminal. Every script then removes the quarantine flag and restores run permission for the whole folder, so double-click works afterwards.
+7. **The readme covers:** the Terminal first start, what is in the folder, what Setup installs, where work is kept, updating, and troubleshooting.
+8. **The web app is prebuilt** (`app/dist`), so the teammate's Mac never compiles anything.
 
 ## Sources
 
@@ -44,9 +45,9 @@ Exactly three things at the top besides `app/`: **a readme, a setup/environment 
 
 - Unzip it into an empty folder and run Setup, then Start.
 - Check `README.txt` shows the right version.
-- On a Mac, test once from a **downloaded** copy, so the Gatekeeper prompt described in the readme is the one that actually appears.
+- On a Mac, test once from a **downloaded** copy (not one copied over AirDrop or built locally): only a downloaded zip is quarantined, and that is what teammates get.
 
 ## Not yet done
 
-- The package is not signed or notarised by Apple, which is why the first launch needs right-click → Open. Signing needs a paid Apple Developer account.
+- The package is not signed or notarised by Apple, which is why the first launch goes through Terminal. Signing needs a paid Apple Developer account.
 - Windows and Linux packages do not exist yet. When they are added they follow the same three-item layout.

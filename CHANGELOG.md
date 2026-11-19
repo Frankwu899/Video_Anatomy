@@ -2,6 +2,16 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.1] — 2026-11-19
+
+### Fixed
+
+- Mac package: the command files could not be opened by double-click on the owner's Mac. The first start now runs from Terminal (`bash` + drag the file), and the scripts clear the macOS quarantine flag and restore run permission so double-click works afterwards.
+
+### Changed
+
+- Default model is `gpt-6.1-sol`; URL acquisition accepts any web video page; tools are found by scanning PATH.
+
 ## [0.1.0] — 2026-11-19
 
 First working version of the local-first workflow.
