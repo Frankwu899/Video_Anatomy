@@ -11,7 +11,9 @@ import type { Job } from '../shared/types.ts';
  * synthetic Demo provider, and tiny videos made with ffmpeg. No network, no cost.
  */
 
-export const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'va-test-'));
+// Deliberately inside a dot-directory: serving files from one must work (e.g. ~/.video-anatomy).
+export const dataDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'va-test-')), '.data');
+fs.mkdirSync(dataDir, { recursive: true });
 process.env.VA_DATA_DIR = dataDir;
 process.env.VA_PROVIDER = 'mock';
 process.env.VA_AUDIO_CHUNK_S = '4';
@@ -20,6 +22,7 @@ delete process.env.YOUTUBE_API_KEY;
 
 let server: Server | null = null;
 let base = '';
+export const baseUrl = () => base;
 
 export async function startServer() {
   const { createApp } = await import('../server/app.ts');
@@ -100,5 +103,5 @@ export function probeDuration(file: string): number {
 }
 
 export function cleanup() {
-  fs.rmSync(dataDir, { recursive: true, force: true });
+  fs.rmSync(path.dirname(dataDir), { recursive: true, force: true });
 }

@@ -20,18 +20,21 @@ export function createApp() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '4mb' }));
 
-  // Local-first: the API only answers requests that come from this app's own pages.
+  // Local-first: the API only answers this computer's own pages. Checking Host as well as
+  // Origin stops another website from reaching the app through DNS rebinding.
+  // To share through a tunnel, list its hostname in VA_ALLOWED_HOSTS (and add access control there).
+  const allowed = new Set(['localhost', '127.0.0.1', '[::1]', '::1', ...(process.env.VA_ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)]);
   app.use('/api', (req, res, next) => {
-    const origin = req.headers.origin;
-    if (origin) {
-      let ok = false;
+    const hostOf = (value: string | undefined) => {
       try {
-        ok = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
+        return value ? new URL(value.includes('://') ? value : `http://${value}`).hostname.toLowerCase() : '';
       } catch {
-        ok = false;
+        return '?';
       }
-      if (!ok) return res.status(403).json({ error: 'This local app only accepts requests from its own pages.' });
-    }
+    };
+    const origin = req.headers.origin;
+    if (!allowed.has(hostOf(req.headers.host)) || (origin && !allowed.has(hostOf(origin))))
+      return res.status(403).json({ error: 'This local app only accepts requests from its own pages.', recovery: 'Open it at http://localhost on this computer, or add the hostname to VA_ALLOWED_HOSTS.' });
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
@@ -43,8 +46,8 @@ export function createApp() {
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 
   if (fs.existsSync(path.join(paths.dist, 'index.html'))) {
-    app.use(express.static(paths.dist, { maxAge: '1h', index: false }));
-    app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(paths.dist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } }));
+    app.use(express.static(paths.dist, { maxAge: '1h', index: false, dotfiles: 'allow' }));
+    app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(path.join(paths.dist, 'index.html'), { dotfiles: 'allow', headers: { 'Cache-Control': 'no-cache' } }));
   } else {
     app.get('/', (_req, res) => res.type('text/plain').send('Video Anatomy API is running. Build the web app with `npm run build`, or use `npm run dev`.'));
   }

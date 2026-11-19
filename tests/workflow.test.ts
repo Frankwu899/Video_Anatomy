@@ -210,6 +210,27 @@ describe('library and Trash (M4, scenarios 6 and 7)', () => {
     expect(fs.existsSync(path.join(dataDir, 'projects', state.p1, 'media', b.file))).toBe(false);
   });
 
+  it('keeps Chinese file names intact and serves data stored under a dot-directory', async () => {
+    const named = path.join(dataDir, '参考视频 一.mp4');
+    fs.copyFileSync(refB, named);
+    const [added] = await upload(state.p1, [named]);
+    expect(added.name).toBe('参考视频 一.mp4');
+    expect((await download(`/resources/${added.id}/file`)).length).toBe(fs.statSync(refB).size);
+    await ok('POST', '/trash/move', { type: 'resource', id: added.id });
+    await ok('POST', '/trash/purge', { type: 'resource', id: added.id });
+  });
+
+  it('refuses requests that do not come from this computer’s own pages', async () => {
+    const { default: http } = await import('node:http');
+    const url = new URL((await import('./helpers.ts')).baseUrl());
+    const status = await new Promise<number>((resolve) => {
+      http.get({ host: url.hostname, port: url.port, path: '/api/projects', headers: { Host: 'evil.example.com' } }, (res) => (res.resume(), resolve(res.statusCode ?? 0)));
+    });
+    expect(status).toBe(403);
+    const crossOrigin = await fetch(`${url.origin}/api/projects`, { headers: { Origin: 'https://evil.example.com' } });
+    expect(crossOrigin.status).toBe(403);
+  });
+
   it('keeps starting folders in place', async () => {
     const lib = await ok('GET', `/projects/${state.p1}/library`);
     const inbox = lib.folders.find((f: any) => f.systemKey === 'inbox');

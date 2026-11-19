@@ -6,7 +6,7 @@ The PRD asks that automated tests, synthetic fixtures, real provider tests and o
 
 | Kind of evidence | Status | Establishes |
 | --- | --- | --- |
-| Automated behaviour tests, synthetic provider | **38 passing** (`npm test`) | Workflow rules, persistence, recovery, Trash, export/import, CSV, edit planning |
+| Automated behaviour tests, synthetic provider | **40 passing** (`npm test`) | Workflow rules, persistence, recovery, Trash, export/import, CSV, edit planning |
 | Real ffmpeg in those tests | Yes | Probing, audio chunking, frame sampling, draft rendering and revision produce playable files |
 | Browser smoke test (`npm run test:e2e`) | **Passing** in headless Chromium | The interface completes the reference → storyboard → draft journey with no console errors |
 | Real OpenAI calls | **Not run** | — |
@@ -40,7 +40,7 @@ Mapped to the representative scenarios in PRD §12.
 | 13 | Editing agent assembles, revises pacing, exports playable result | `optional AI production`, `rule-based edit planning` | Pass with the rule-based planner; durations checked with ffprobe |
 | 14 | Modern Web Guidance used; bounded grill-me | [DEVELOPMENT.md](DEVELOPMENT.md), `never asks more than two…` | Documented; budget test passes |
 
-Also covered: Stop leaves no trace and Retry reuses the saved turn; stale-tab overwrite is refused; cache clearing keeps originals and paid results; interrupted jobs are not replayed on startup; edited shots survive regeneration; a file without an audio track is not reported as silent speech.
+Also covered: requests from another origin or host are refused; Chinese file names survive upload; a data folder inside a dot-directory is served correctly. Stop leaves no trace and Retry reuses the saved turn; stale-tab overwrite is refused; cache clearing keeps originals and paid results; interrupted jobs are not replayed on startup; edited shots survive regeneration; a file without an audio track is not reported as silent speech.
 
 ## What the tests cannot tell you
 

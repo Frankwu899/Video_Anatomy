@@ -120,7 +120,7 @@ export function coreRoutes(r: Router) {
 
   r.get('/projects/:id/export', async (req, res) => {
     const { file, filename } = await exportProject(req.params.id);
-    res.download(file, filename, () => fs.rm(file, { force: true }, () => undefined));
+    res.download(file, filename, { dotfiles: 'allow' }, () => fs.rm(file, { force: true }, () => undefined));
   });
 
   r.post('/projects/:id/cache/clear', (req, res) => {
@@ -351,15 +351,15 @@ export function coreRoutes(r: Router) {
     if (!fs.existsSync(file)) throw new HttpError(404, 'The stored file is missing from the project folder.', 'Restore it from a backup, or delete this entry.');
     // Playback only: unsupported formats play through a rebuildable derivative. Recognition always reads the original.
     if (req.query.original !== '1' && x.kind === 'video' && x.media.playable === false) file = await playbackProxy(x);
-    if (req.query.download === '1') return res.download(file, x.name);
-    res.sendFile(file, { headers: { 'Content-Type': x.kind === 'video' && file.endsWith('.mp4') ? 'video/mp4' : x.mime || 'application/octet-stream' } });
+    if (req.query.download === '1') return res.download(file, x.name, { dotfiles: 'allow' });
+    res.sendFile(file, { dotfiles: 'allow', headers: { 'Content-Type': x.kind === 'video' && file.endsWith('.mp4') ? 'video/mp4' : x.mime || 'application/octet-stream' } });
   });
 
   r.get('/resources/:id/thumb', async (req, res) => {
     const x = getResource(req.params.id);
     if (!x.file || (x.kind !== 'video' && x.kind !== 'image')) return res.status(204).end();
     try {
-      res.sendFile(await thumbnail(x), { maxAge: 3600_000 });
+      res.sendFile(await thumbnail(x), { dotfiles: 'allow', maxAge: 3600_000 });
     } catch {
       res.status(204).end();
     }

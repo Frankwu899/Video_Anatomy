@@ -109,7 +109,7 @@ React with Vite; plain CSS with custom properties; no component library. State i
 
 ## Security posture
 
-- The server binds to `127.0.0.1` and rejects API requests whose `Origin` is not local.
+- The server binds to `127.0.0.1` and rejects API requests whose `Host` or `Origin` is not local, which also blocks DNS-rebinding from other websites. Extra hostnames (for a tunnel) are opt-in through `VA_ALLOWED_HOSTS`.
 - Keys are written with owner-only permissions and are masked in error messages.
 - Imports extract only the three expected archive entries and never follow links.
 - There is no authentication. Do not expose the port to a network without adding access control first (see the URL options in the proposal).
