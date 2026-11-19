@@ -15,8 +15,9 @@ import { contextOf, projectOf } from './creative.ts';
  *    official Data API (needs a free API key).
  *  - TikTok / Instagram: no official discovery API a course project can use, so the
  *    app prepares platform search links and labels them as such.
- *  - Paste-a-URL acquisition for all three through yt-dlp on the user's machine,
- *    for videos that are publicly accessible. No login or restriction bypass.
+ *  - Paste-a-URL acquisition through yt-dlp on the user's machine for any web video
+ *    page it supports (the three platforms above and many other sites), for videos
+ *    that are publicly accessible. No login or restriction bypass.
  */
 
 export const PLATFORMS = ['youtube', 'tiktok', 'instagram'] as const;
@@ -209,7 +210,7 @@ function ytdlpError(stderr: string): string {
   const s = stderr.toLowerCase();
   if (/private video|this video is private/.test(s)) return 'This video is private, so it cannot be acquired.';
   if (/sign in|login required|log in|cookies|confirm you.?re not a bot|rate.?limit/.test(s)) return 'The platform requires a signed-in session for this video. This app does not bypass access restrictions.';
-  if (/unsupported url/.test(s)) return 'This link does not point to a single video the downloader recognises.';
+  if (/unsupported url/.test(s)) return 'The downloader does not support this site, or the link does not point to a single video.';
   if (/not available|unavailable|removed|404/.test(s)) return 'This video is unavailable — removed, region-restricted, or the link is wrong.';
   if (/unable to download|timed out|network|resolve/.test(s)) return 'The platform could not be reached. Acquisition needs an internet connection.';
   return 'The video could not be acquired from this link.';
@@ -218,7 +219,14 @@ function ytdlpError(stderr: string): string {
 export function startAcquire(projectId: string, url: string, candidateId?: string): Job {
   projectOf(projectId);
   const platform = platformOf(url);
-  if (platform === 'other') throw new HttpError(400, 'Only YouTube, TikTok and Instagram video links can be acquired.', 'For other sources, download the file where you have permission and upload it.');
+  // Any web video page may be tried: yt-dlp supports many sites beyond the three Discovery platforms.
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) throw new HttpError(400, 'That does not look like a web address.', 'Paste the full link to the video page, starting with https://');
   const t = tools(true);
   if (!t.ytdlp)
     throw new HttpError(424, 'Acquiring videos from a URL needs yt-dlp on this computer.', 'Install it (see README → Setup), then try again. Meanwhile you can save the link as a reference record, or upload the file yourself.');

@@ -567,11 +567,13 @@ describe('discovery and URL acquisition (M3, scenarios 11 and 12)', () => {
   });
 
   it('explains unsupported links and a missing downloader instead of faking a download', async () => {
-    const other = await api('POST', `/projects/${state.p4}/acquire`, { url: 'https://example.com/video/1' });
-    expect(other.status).toBe(400);
+    const notUrl = await api('POST', `/projects/${state.p4}/acquire`, { url: 'not a link' });
+    expect(notUrl.status).toBe(400);
+    expect((await api('POST', `/projects/${state.p4}/acquire`, { url: 'file:///etc/passwd' })).status).toBe(400);
     const { tools } = await import('../server/media.ts');
     if (!tools().ytdlp) {
-      const res = await api('POST', `/projects/${state.p4}/acquire`, { url: 'https://www.youtube.com/watch?v=abc' });
+      // Any web video page is accepted, not only the three Discovery platforms.
+      const res = await api('POST', `/projects/${state.p4}/acquire`, { url: 'https://vimeo.com/123456' });
       expect(res.status).toBe(424);
       expect((res.data as any).recovery).toMatch(/Install/);
     }

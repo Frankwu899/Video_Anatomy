@@ -141,7 +141,7 @@ try {
     const job = await waitForJob(jobs.find((j: any) => j.targetId === pending.id).id);
     return { job, state: await api('GET', `/projects/${projectId}/intake`) };
   };
-  const full = await send(complete.id, 'Brand: Northwind. Product: an insulated steel water bottle, 750 ml. Objective: drive trial of our refill programme among commuting students. Platform: TikTok, 30 seconds, vertical. Key message: cold for a full day and it never leaks in your bag. Call to action: order the starter kit. We can claim 24-hour cold retention — our lab test supports it. No celebrity talent; shoot in one location.');
+  const full = await send(complete.id, 'Brand: Northwind. Product: an insulated steel water bottle, 750 ml. Objective: drive trial of our refill programme among commuting students. Platform: TikTok, 30 seconds, vertical. Key message: cold for a full day and it never leaks in your bag. Call to action: order the starter kit. We can claim 24-hour cold retention and that it does not leak when sealed — our lab tests support both. No celebrity talent; shoot in one location.');
   report('Complete brief', full.job);
   const fullReply = full.state.messages.at(-1);
   console.log(`  Reply: ${fullReply.content.replace(/\n+/g, ' ').slice(0, 260)}`);

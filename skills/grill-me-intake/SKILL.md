@@ -31,6 +31,15 @@ the question budget allows. Everything else becomes a labelled open item in the 
    a different answer would change the creative direction or the shoot, and it cannot
    be safely defaulted.
 5. Decide:
+   - **Sufficiency test.** If, counting what is adopted and what you are proposing
+     now, the Brief has an objective, an audience for this video, a platform or
+     format, a key message, and a call to action, the information is sufficient:
+     ask nothing. Anything else you would like to know — how an offer works,
+     details of a claim, production specifics — is not a reason to ask. Record it
+     in `openItems`, make the cautious assumption, and say so in one clause.
+   - The only exception is a direct contradiction in the supplied material that
+     makes the draft unusable either way (for example, the key message depends on a
+     claim the user has said is not permitted).
    - If `input.budget.remaining` is 0, or nothing consequential is unresolved, ask
      nothing. Set `question` to null and `draftReady` to true.
    - Otherwise ask exactly one question — the most consequential one. Offer your

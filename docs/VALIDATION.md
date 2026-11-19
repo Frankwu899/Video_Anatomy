@@ -9,7 +9,7 @@ The PRD asks that automated tests, synthetic fixtures, real provider tests and o
 | Automated behaviour tests, synthetic provider | **40 passing** (`npm test`) | Workflow rules, persistence, recovery, Trash, export/import, CSV, edit planning |
 | Real ffmpeg in those tests | Yes | Probing, audio chunking, frame sampling, draft rendering and revision produce playable files |
 | Browser smoke test (`npm run test:e2e`) | **Passing** in headless Chromium | The interface completes the reference → storyboard → draft journey with no console errors |
-| Real OpenAI calls (`npm run smoke:provider`) | **One run, all 22 checks passed** (2026-11-19) | The OpenAI integration works end to end on one short, clean, synthetic-speech clip. Not a benchmark |
+| Real OpenAI calls (`npm run smoke:provider`) | **All 22 checks pass** on `gpt-5.4-mini` and on `gpt-6.1-sol` (2026-11-19) | The OpenAI integration works end to end on one short, clean, synthetic-speech clip. Not a benchmark |
 | Real Higgsfield calls | **Not run** | — |
 | Real YouTube Data API calls | **Not run** | — |
 | Real yt-dlp acquisition | **Not run** | — |
@@ -21,7 +21,7 @@ No claim is made about recognition accuracy on real footage, analysis quality as
 
 ## Real OpenAI run — 19 November 2026
 
-One run of `npm run smoke:provider` with the owner's key, default models (`gpt-5.4-mini` for reasoning and frames, `whisper-1` for speech).
+First run of `npm run smoke:provider` with the owner's key, using `gpt-5.4-mini` for reasoning and frames and `whisper-1` for speech.
 
 **The fixture.** A 20-second clip built by the script so the right answers are known in advance: six sentences synthesised one at a time with OpenAI text-to-speech and placed at known times — five English, one Mandarin — over three colour cards, each with one burned-in caption. This is clean, single-voice, synthetic speech with no music. It is the easy case.
 
@@ -41,6 +41,17 @@ Measured against the known script:
 - **Transcript completeness:** 100% of English words and 100% of Mandarin characters present. The Mandarin sentence inside English speech was transcribed in Chinese.
 - **Navigation:** three probed lines were each found in a segment overlapping or within one second of where they were spoken. Segment boundaries came back on whole seconds — phrase-level, as the requirement asks, not frame-level.
 - **On-screen text:** all three captions transcribed exactly.
+
+### Same day, on `gpt-6.1-sol` (now the default)
+
+The owner's chosen model for reasoning and frame reading. Same fixture, same 22 checks, all passing on the final run. Roughly 10,400 input and 6,400 output tokens for the whole journey. It is noticeably slower than the small model: analysis took 34 s and the storyboard 32 s, against 10 s and 5 s.
+
+Two runs before that each failed one check, and the reason is worth recording:
+
+1. The test brief used "never leaks" as its key message while only clearing a 24-hour cold claim. The model asked whether the leak claim was supported. That was a real ambiguity in the brief, so the brief was corrected.
+2. With a genuinely complete brief, the model still asked a follow-up about how the starter kit works. The PRD wants a draft with no question in that case. The intake skill now defines "sufficient" explicitly (objective, audience, platform or format, key message, call to action) and sends everything else to open items. With that change it produced the draft, qualified the leak wording itself, and listed the open detail without asking.
+
+The lesson for later: a stronger model is more inclined to ask, and skill wording that was enough for one model may need tightening for another. Re-run `npm run smoke:provider` after changing models.
 
 **What this does and does not show.** It shows the request formats, model names, JSON handling, budget enforcement and post-processing work against the real API, and gives first usage numbers: the whole journey for one short reference took about 10,500 input and 4,000 output tokens on a small model plus 20 seconds of transcription. It does **not** show how recognition holds up with music, accents, overlapping voices, fast cuts or long files, and nobody with professional judgement has assessed whether the insights are *good*. One run is also one sample: model output varies.
 
@@ -63,7 +74,7 @@ Mapped to the representative scenarios in PRD §12.
 | 9 | AI production fails or is skipped; storyboard intact | `a failed render keeps…` | Pass |
 | 10 | Export and import retain sources, context, corrections, outputs | `portability` | Pass — ids remapped, original untouched, no credentials in archive |
 | 11 | Discovery shortlist with transparent basis and missing metrics | `discovery…` | Pass against a **fake** YouTube API |
-| 12 | Pasted URL downloads without a search | — | **Not demonstrated.** Only the refusal paths are tested (unsupported host, missing yt-dlp, link-only record) |
+| 12 | Pasted URL downloads without a search | — | **Not demonstrated.** Only the refusal paths are tested (not a web address, missing yt-dlp, link-only record) |
 | 13 | Editing agent assembles, revises pacing, exports playable result | `optional AI production`, `rule-based edit planning` | Pass with the rule-based planner; durations checked with ffprobe |
 | 14 | Modern Web Guidance used; bounded grill-me | [DEVELOPMENT.md](DEVELOPMENT.md), `never asks more than two…` | Documented; budget test passes |
 

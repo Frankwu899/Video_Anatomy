@@ -177,8 +177,8 @@ No single model is required. Model names are settings, and *Settings → Test* v
 | Responsibility | Default | Why | Alternative to benchmark |
 | --- | --- | --- | --- |
 | Transcription | `whisper-1` | Returns segment timestamps, which the timeline needs | `gpt-4o-transcribe` — likely more accurate, but text-only; the app then labels timing as *approximate* |
-| Frame reading | `gpt-5.4-mini` at low image detail | Cheap per frame; adequate for describing a still | A larger vision model on the same frames |
-| Reasoning skills | `gpt-5.4-mini` | Low cost while the prompts are being tuned | A larger model for analysis and direction only |
+| Frame reading | `gpt-6.1-sol` at low image detail | Same model as reasoning, one setting to manage | A smaller vision model if per-frame cost matters |
+| Reasoning skills | `gpt-6.1-sol` | The owner's chosen model | A smaller model such as `gpt-5.4-mini` for the cheap steps (intake, edit planning) |
 | Video generation | Higgsfield text-to-video | The owner's existing account | — |
 
 **Cost drivers, in the order they matter:**
@@ -254,7 +254,7 @@ Only the ones that change what gets built:
 1. **Higgsfield billing.** Does the account have API access and an API balance, or only website plan credits? If only the latter: fund an API balance, or adopt the "generate on the website, upload the clips" path?
 2. **Spending limit.** What total may be spent on provider calls for development and the Demo? This sets how much real footage can be benchmarked and whether larger models are tried for analysis.
 3. **Platform scope for Discovery.** Is YouTube-only verified discovery, with labelled search links for TikTok and Instagram, acceptable for the Demo — or should a paid third-party data source be evaluated for those two?
-4. **Acquisition policy.** Is downloading public reference videos with yt-dlp acceptable for this coursework under the course's and platforms' rules? If not, URL acquisition should be limited to link records plus manual upload.
+4. ~~Acquisition policy.~~ **Decided:** downloading web videos by URL is allowed for this coursework, from any site yt-dlp supports.
 5. **URL delivery.** Is a tunnel to the owner's own machine (option A) enough for the Demo, and who needs access?
 6. **Narration.** Should drafts include generated voice-over (one more paid capability), or is silent/production-audio assembly enough for discussing pacing?
 7. **Languages.** Which languages must the recognition benchmark cover beyond English and Mandarin?

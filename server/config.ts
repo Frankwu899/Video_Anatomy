@@ -64,7 +64,7 @@ export interface Settings {
   higgsfield?: { baseUrl?: string; imageToVideoModel?: string; textToVideoModel?: string };
 }
 
-export const DEFAULT_MODELS = { text: 'gpt-5.4-mini', vision: 'gpt-5.4-mini', transcribe: 'whisper-1' };
+export const DEFAULT_MODELS = { text: 'gpt-6.1-sol', vision: 'gpt-6.1-sol', transcribe: 'whisper-1' };
 
 let cached: Settings | null = null;
 

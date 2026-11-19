@@ -470,9 +470,9 @@ function UrlDialog({ onClose, onStarted }: { onClose: () => void; onStarted: () 
       }
     >
       <label className="field">
-        <span>YouTube, TikTok or Instagram video link</span>
+        <span>Link to a video page</span>
         <input className="input" data-autofocus="" type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
-        <small>No search is run. The video is downloaded to this project together with its link, creator and the metrics available at that moment.</small>
+        <small>YouTube, TikTok, Instagram and most other video sites. No search is run. The video is downloaded to this project together with its link, creator and the metrics available at that moment.</small>
       </label>
       {!ready && <Note kind="warn">Acquisition needs <b>yt-dlp</b> on this computer and it was not found (see README → Setup). You can still save the link as a record, or download the file yourself and upload it.</Note>}
       <Note kind="plain">Only publicly accessible videos can be acquired. Private, login-only or region-blocked videos are reported as unavailable — the app does not bypass access restrictions. Use references in line with the platform’s terms and the rights you have.</Note>

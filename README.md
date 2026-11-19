@@ -24,7 +24,7 @@ Video Anatomy is a course project (COMM586). It is for marketers, agency strateg
 | Produce: editing agent (plan → validate → render) with revisions | Built; rendering tested with real ffmpeg; planning and one revision run once against OpenAI |
 | Produce: AI video generation through Higgsfield | Written from Higgsfield's API docs. **Never called — unverified** |
 | Discovery: YouTube search + "most popular" chart + public metrics | Ranking logic tested against a fake API. **Not yet run against YouTube** |
-| Paste-a-URL acquisition (YouTube / TikTok / Instagram via yt-dlp) | Written. **Not yet run** — the build environment could not reach those hosts |
+| Paste-a-URL acquisition (YouTube, TikTok, Instagram and other video sites via yt-dlp) | Written. **Not yet run** — the build environment could not reach those hosts |
 
 The distinction matters: a passing test with a synthetic provider proves the workflow, storage and recovery rules. One real run on a 20-second clip proves the OpenAI integration works. Neither says how well it handles your footage, whether the analysis is good, or anything about Higgsfield, YouTube, TikTok or Instagram. See [docs/VALIDATION.md](docs/VALIDATION.md) for exactly what was and was not exercised, and a short checklist for your first real-provider run.
 
@@ -161,7 +161,7 @@ docs/              PRD, product proposal, architecture, validation, development 
 
 ## Responsible use
 
-Acquire and analyse only videos you are permitted to use, in line with each platform's terms. The app does not bypass logins, private videos or regional restrictions. Analysis describes how a video communicates; it cannot show what caused its performance, and it does not verify product claims.
+Acquire and analyse only videos you are permitted to use. The owner has confirmed that downloading web videos by URL is allowed for this coursework; that decision does not transfer automatically to other uses. The app does not bypass logins, private videos or regional restrictions. Analysis describes how a video communicates; it cannot show what caused its performance, and it does not verify product claims.
 
 ## License
 
