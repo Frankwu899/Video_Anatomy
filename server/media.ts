@@ -7,11 +7,22 @@ import { HttpError } from './db.ts';
 
 /** Thin, predictable wrappers around ffmpeg / ffprobe / yt-dlp. No model reasoning lives here. */
 
+/** Find a program on PATH ourselves — no dependency on `which`/`where` being present. */
 function which(name: string, envVar: string): string | null {
   const override = process.env[envVar];
   if (override && fs.existsSync(override)) return override;
-  const probe = spawnSync(process.platform === 'win32' ? 'where' : 'which', [name], { encoding: 'utf8' });
-  if (probe.status === 0) return probe.stdout.split(/\r?\n/)[0].trim() || null;
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter).filter(Boolean)) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, name + ext);
+      try {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        if (fs.statSync(candidate).isFile()) return candidate;
+      } catch {
+        /* not here */
+      }
+    }
+  }
   return null;
 }
 

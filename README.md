@@ -28,7 +28,11 @@ Video Anatomy is a course project (COMM586). It is for marketers, agency strateg
 
 The distinction matters: a passing test with a synthetic provider proves the workflow, storage and recovery rules. One real run on a 20-second clip proves the OpenAI integration works. Neither says how well it handles your footage, whether the analysis is good, or anything about Higgsfield, YouTube, TikTok or Instagram. See [docs/VALIDATION.md](docs/VALIDATION.md) for exactly what was and was not exercised, and a short checklist for your first real-provider run.
 
-## Quick start
+## Download for Mac
+
+Teammates who just want to use the app do not need any of the developer steps below. Give them the zip built with `npm run package:mac`: they unzip it and double-click **Start Video Anatomy.command**. Setup of Node.js, ffmpeg and yt-dlp is automatic. See [docs/PACKAGING.md](docs/PACKAGING.md).
+
+## Quick start (developers)
 
 Requirements: **Node.js 22.13+** and **ffmpeg** on your PATH.
 
@@ -121,6 +125,7 @@ Runs the API (port 4317) and the Vite dev server (port 5173) with reload.
 | `npm run smoke:provider` | **Calls OpenAI for real** (a few cents): runs intake → recognition → analysis → plan → edit on a clip with known content, or on a video you pass, and prints results with token and time measurements |
 | `npm run build` | Production build of the web app |
 | `npm run check` | Typecheck + tests + build — what CI runs |
+| `npm run package:mac` | Builds the Mac zip for teammates in `release/` |
 | `npm run doctor` | Checks Node, ffmpeg, yt-dlp, fonts and configured keys. No network calls |
 
 The browser smoke test uses Playwright as an optional tool:
@@ -148,6 +153,7 @@ docs/              PRD, product proposal, architecture, validation, development 
 - [docs/PRODUCT_PROPOSAL.md](docs/PRODUCT_PROPOSAL.md) — the response the PRD asks for: users, experience, capability assessment, feasibility, cost, staging, open decisions
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how it is built and why
 - [docs/VALIDATION.md](docs/VALIDATION.md) — what has been demonstrated, by which kind of test, and what has not
+- [docs/PACKAGING.md](docs/PACKAGING.md) — the standard every zip package follows
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — conventions, and how Modern Web Guidance was used
 - [skills/README.md](skills/README.md) — the application-time skills
 
