@@ -17,7 +17,7 @@ if (fs.existsSync(envFile)) {
 
 export const DATA_DIR = path.resolve(process.env.VA_DATA_DIR ?? path.join(ROOT, 'data'));
 export const PORT = Number(process.env.PORT ?? 4317);
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';
 
 /**
  * Storage promise (PRD §10):

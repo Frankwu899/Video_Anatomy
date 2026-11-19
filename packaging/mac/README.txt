@@ -28,7 +28,14 @@ works on every macOS version and needs no settings changes.
 That is all. Setup runs by itself the first time (2–5 minutes, needs
 internet), then the app opens in your browser at http://localhost:4317
 
-Keep the Terminal window open while you work. Close it to quit.
+When it is ready, the Terminal window shows a green READY line and the
+address. If no browser window appears (it may open behind Terminal), copy
+
+        http://localhost:4317
+
+into the address bar of Safari or Chrome.
+
+Keep the Terminal window open while you work. Closing it stops the app.
 
 
 EVERY TIME AFTER THAT
@@ -108,7 +115,13 @@ IF SOMETHING GOES WRONG
       Add your OpenAI key in Settings, or turn on Demo mode.
 
   The browser did not open
-      Go to http://localhost:4317 yourself while the Terminal window is open.
+      Look for the green READY line in the Terminal window, then go to
+      http://localhost:4317 yourself. The Terminal window must stay open.
+
+  The page says it cannot connect
+      The app is not running. Start it again. If Terminal shows an error,
+      send the team this file:
+      ~/Library/Application Support/Video Anatomy/last-start.log
 
   Start completely fresh (this deletes all projects!)
       Delete ~/Library/Application Support/Video Anatomy

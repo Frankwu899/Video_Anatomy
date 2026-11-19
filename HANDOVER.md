@@ -36,7 +36,7 @@ npm run dev
 
 ## Open items, most useful first
 
-1. **Confirm the 0.1.1 Mac zip starts on a real Mac.** Version 0.1.0 could not be opened by double-click. 0.1.1 starts from Terminal the first time and then unlocks itself. Not yet confirmed on macOS; the Homebrew install step has also never been observed.
+1. **Confirm the Mac zip opens the app on a real Mac.** 0.1.0 could not be opened by double-click. With 0.1.1 the owner ran both scripts but no browser appeared; the cause is unknown because the Mac was not connected to the session. 0.1.2 shows a READY line with the address and writes `~/Library/Application Support/Video Anatomy/last-start.log` — ask for that log if it still fails.
 2. Run recognition and analysis on real, permitted footage (English and Chinese, with music) and have a professional judge the insights. See `docs/VALIDATION.md`.
 3. Install yt-dlp and try real URL downloads; add a YouTube Data API key and try Discovery.
 4. Test Higgsfield generation once API access is settled. Fallback: generate on the website, upload clips into Production Assets.

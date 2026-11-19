@@ -2,6 +2,12 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.1.2] — 2026-11-19
+
+### Fixed
+
+- Mac package: the browser did not appear after starting. Start now waits up to 90 seconds, shows a green READY line with the address to open, falls back to Safari, says clearly if the app could not start, and keeps a log at `~/Library/Application Support/Video Anatomy/last-start.log`.
+
 ## [0.1.1] — 2026-11-19
 
 ### Fixed
