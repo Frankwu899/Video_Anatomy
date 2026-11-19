@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { BRIEF_FIELDS, type Project } from '../../../shared/types.ts';
 import { api, fmtDate, useData } from '../api.ts';
 import { ProviderChip, useSystem } from '../App.tsx';
-import { ConfirmDelete, Empty, Menu, Modal, Note, Prompt, useToast } from '../ui.tsx';
+import { ConfirmDelete, Empty, Menu, Modal, Note, Prompt, useToast, isSubmitEnter } from '../ui.tsx';
 
 type Row = Project & { counts: { files: number; videos: number } };
 
@@ -197,7 +197,7 @@ function NewProject({ projects, sourceId, onClose }: { projects: Row[]; sourceId
     >
       <label className="field">
         <span>Name</span>
-        <input className="input" autoFocus value={name} placeholder="e.g. Spring bottle launch" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && create()} />
+        <input className="input" data-autofocus="" value={name} placeholder="e.g. Spring bottle launch" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && create()} />
       </label>
       <label className="field">
         <span>Start from</span>

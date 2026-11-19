@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fmtTime, type Candidate, type Coverage, type DiscoveryRun, type Folder, type Resource, type Series, type Video } from '../../../shared/types.ts';
 import { api, fmtBytes, fmtCount, fmtDate, useData } from '../api.ts';
 import { JobStrip, useProject, useSystem } from '../App.tsx';
-import { ConfirmDelete, Empty, Menu, Modal, Note, Prompt, Spinner, useToast } from '../ui.tsx';
+import { ConfirmDelete, Empty, Menu, Modal, Note, Prompt, Spinner, useToast, isSubmitEnter } from '../ui.tsx';
 
 type Row = Resource & { coverage: Coverage | null };
 interface Lib {
@@ -15,6 +15,7 @@ interface Lib {
   trashCount: number;
 }
 
+const PLATFORM: Record<string, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', other: 'Other' };
 const KIND_ICON = { video: Film, audio: Music, image: ImageIcon, document: FileText, link: Link2, other: FileIcon };
 const ORIGIN_LABEL: Record<Resource['origin'], string> = { upload: 'Uploaded', url: 'Acquired from URL', discovery: 'Acquired via Discovery', generated: 'AI-generated', draft: 'Agent-edited draft', link: 'External link — not acquired' };
 
@@ -332,7 +333,7 @@ export function LibraryPage() {
                 <dt className="muted">Size</dt><dd style={{ margin: 0 }}>{fmtBytes(item.size)}</dd>
                 <dt className="muted">Imported</dt><dd style={{ margin: 0 }}>{new Date(item.createdAt).toLocaleString()}</dd>
                 {item.source.creator && (<><dt className="muted">Creator</dt><dd style={{ margin: 0 }}>{item.source.creator}</dd></>)}
-                {item.source.url && (<><dt className="muted">Source</dt><dd style={{ margin: 0 }} className="truncate"><a href={item.source.url} target="_blank" rel="noreferrer noopener">{item.source.platform ?? 'link'}</a></dd></>)}
+                {item.source.url && (<><dt className="muted">Source</dt><dd style={{ margin: 0 }} className="truncate"><a href={item.source.url} target="_blank" rel="noreferrer noopener">{PLATFORM[item.source.platform ?? ''] ?? 'Open link'}</a></dd></>)}
                 {item.source.metrics && (
                   <>
                     <dt className="muted">Metrics</dt>
@@ -470,7 +471,7 @@ function UrlDialog({ onClose, onStarted }: { onClose: () => void; onStarted: () 
     >
       <label className="field">
         <span>YouTube, TikTok or Instagram video link</span>
-        <input className="input" autoFocus type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <input className="input" data-autofocus="" type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
         <small>No search is run. The video is downloaded to this project together with its link, creator and the metrics available at that moment.</small>
       </label>
       {!ready && <Note kind="warn">Acquisition needs <b>yt-dlp</b> on this computer and it was not found (see README → Setup). You can still save the link as a record, or download the file yourself and upload it.</Note>}
@@ -496,7 +497,7 @@ function DiscoverDialog({ onClose }: { onClose: () => void }) {
       <div className="row wrap top">
         <label className="field grow" style={{ minInlineSize: 260 }}>
           <span>What are you looking for?</span>
-          <input className="input" autoFocus value={instruction} placeholder="e.g. short product demos for reusable water bottles" onChange={(e) => setInstruction(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !job && start()} />
+          <input className="input" data-autofocus="" value={instruction} placeholder="e.g. short product demos for reusable water bottles" onChange={(e) => setInstruction(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && !job && start()} />
         </label>
         <label className="field" style={{ inlineSize: 80 }}>
           <span>Region</span>
@@ -525,7 +526,7 @@ function DiscoverDialog({ onClose }: { onClose: () => void }) {
               <tbody>
                 {data.data.capabilities.platforms.map((p) => (
                   <tr key={p.platform}>
-                    <td style={{ textTransform: 'capitalize', fontWeight: 600 }}>{p.platform}</td>
+                    <td style={{ fontWeight: 600 }}>{PLATFORM[p.platform] ?? p.platform}</td>
                     <td>{p.discovery}</td>
                     <td>{p.acquisition}</td>
                   </tr>
@@ -554,7 +555,7 @@ function DiscoverDialog({ onClose }: { onClose: () => void }) {
                 <div className="grow col gap-4">
                   <div className="row wrap">
                     <b>{c.title}</b>
-                    <span className="chip" style={{ textTransform: 'capitalize' }}>{c.platform}</span>
+                    <span className="chip">{PLATFORM[c.platform] ?? c.platform}</span>
                     {c.kind === 'link' && <span className="chip warn">Search link · no metrics</span>}
                   </div>
                   {c.creator && <span className="muted small">{c.creator}</span>}
@@ -642,7 +643,7 @@ function TrashView({ onBack }: { onBack: () => void }) {
       </p>
       {purge && <ConfirmDelete type={purge.type} id={purge.id} permanent onClose={() => setPurge(null)} onDone={() => (toast('Permanently deleted.'), trash.reload())} />}
       {emptying && (
-        <Modal title="Empty this project’s Trash?" onClose={() => setEmptying(false)} footer={<><button className="btn" autoFocus onClick={() => setEmptying(false)}>Cancel</button><button className="btn danger primary" onClick={() => api.post(`/projects/${project.id}/trash/empty`).then(() => (toast('Trash emptied.'), setEmptying(false), trash.reload())).catch(fail)}>Delete {rows.length} item{rows.length === 1 ? '' : 's'} permanently</button></>}>
+        <Modal title="Empty this project’s Trash?" onClose={() => setEmptying(false)} footer={<><button className="btn" data-autofocus="" onClick={() => setEmptying(false)}>Cancel</button><button className="btn danger primary" onClick={() => api.post(`/projects/${project.id}/trash/empty`).then(() => (toast('Trash emptied.'), setEmptying(false), trash.reload())).catch(fail)}>Delete {rows.length} item{rows.length === 1 ? '' : 's'} permanently</button></>}>
           <Note kind="bad">This cannot be undone.</Note>
           <p>Everything in this project’s Trash is erased from this computer: original files, their recognition results and corrections, and trashed plans. Other projects are not affected.</p>
         </Modal>

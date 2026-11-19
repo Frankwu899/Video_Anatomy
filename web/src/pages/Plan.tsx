@@ -135,7 +135,7 @@ function SeriesDialog({ series, onSave, onClose }: { series?: Series; onSave: (n
   return (
     <Modal title={series ? 'Edit series' : 'New series'} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!name.trim()} onClick={() => (onSave(name.trim(), premise.trim()), onClose())}>Save</button></>}>
       <p className="muted small">A series groups several planned videos under a shared premise. It is optional — a single video never needs one.</p>
-      <label className="field"><span>Name</span><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label className="field"><span>Name</span><input className="input" data-autofocus="" value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label className="field"><span>Shared premise</span><textarea className="textarea" value={premise} onChange={(e) => setPremise(e.target.value)} placeholder="What the videos have in common" /></label>
     </Modal>
   );
@@ -173,7 +173,7 @@ function TopicsDialog({ seriesId, seriesName, onAdded, onClose }: { seriesId: st
           <NeedsProvider>Topic suggestions use an AI provider. You can always add your own video instead.</NeedsProvider>
           <label className="field">
             <span>Anything to steer the suggestions? (optional)</span>
-            <textarea className="textarea" autoFocus value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="e.g. focus on first-time buyers" />
+            <textarea className="textarea" data-autofocus="" value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="e.g. focus on first-time buyers" />
             <small>Suggestions use your Brief and current analysis when they exist. They are a preview — nothing is added until you choose.</small>
           </label>
           {job?.status === 'processing' && <div className="row"><Spinner /> Thinking of topics… <button className="btn sm" onClick={() => stop(job.id)}>Stop</button></div>}
@@ -331,7 +331,7 @@ function DirectionForm({ initial, title, note, onSave, onClose }: { initial?: Di
   return (
     <Modal title={title} wide guard onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!c.title.trim() || !c.premise.trim()} onClick={() => (onSave(c), onClose())}>Save</button></>}>
       {note && <Note kind="plain">{note}</Note>}
-      <label className="field"><span>Name</span><input className="input" autoFocus value={c.title} onChange={(e) => set('title', e.target.value)} /></label>
+      <label className="field"><span>Name</span><input className="input" data-autofocus="" value={c.title} onChange={(e) => set('title', e.target.value)} /></label>
       {DIRECTION_FIELDS.map(([k, label]) => (
         <label key={k} className="field"><span>{label}{k === 'premise' ? '' : ' (optional)'}</span><textarea className="textarea" rows={2} value={c[k]} onChange={(e) => set(k, e.target.value)} /></label>
       ))}

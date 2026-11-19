@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { fmtTime, type Draft, type Generation, type Resource, type Shot, type StoryboardVersion, type Video } from '../../../shared/types.ts';
 import { api, fmtDate, useData } from '../api.ts';
 import { JobStrip, useProject, useSystem } from '../App.tsx';
-import { Empty, Modal, Note, Spinner, useToast } from '../ui.tsx';
+import { Empty, Modal, Note, Spinner, useToast, isSubmitEnter } from '../ui.tsx';
 
 interface ProductionData {
   video: Video;
@@ -243,7 +243,7 @@ function Production({ videoId }: { videoId: string }) {
                     )}
                     {draft.status === 'completed' && (
                       <div className="row wrap">
-                        <input className="input grow" style={{ minInlineSize: 180 }} aria-label={`Revision for draft v${draft.version}`} placeholder="Ask for a change — “shorter opening”, “faster pacing”, “different shot for S03”" value={revising[draft.id] ?? ''} onChange={(e) => setRevising((r) => ({ ...r, [draft.id]: e.target.value }))} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && revising[draft.id]?.trim() && !busyDraft && revise(draft)} />
+                        <input className="input grow" style={{ minInlineSize: 180 }} aria-label={`Revision for draft v${draft.version}`} placeholder="Ask for a change — “shorter opening”, “faster pacing”, “different shot for S03”" value={revising[draft.id] ?? ''} onChange={(e) => setRevising((r) => ({ ...r, [draft.id]: e.target.value }))} onKeyDown={(e) => isSubmitEnter(e) && revising[draft.id]?.trim() && !busyDraft && revise(draft)} />
                         <button className="btn sm" disabled={!revising[draft.id]?.trim() || busyDraft} onClick={() => revise(draft)} title="Makes a new draft from the same footage. Nothing is regenerated."><Wand2 size={13} /> Revise</button>
                         {draft.resourceId && <a className="btn sm" href={`/api/resources/${draft.resourceId}/file?download=1`}><Download size={13} /> Download MP4</a>}
                         <button className="btn ghost icon sm danger" aria-label={`Delete draft v${draft.version}`} title="Delete this draft" onClick={() => setRemoving(draft)}><Trash2 size={13} /></button>
@@ -262,7 +262,7 @@ function Production({ videoId }: { videoId: string }) {
 
       {generating && <GenerateDialog shot={generating} version={version} videoId={videoId} cap={cap} onClose={() => setGenerating(null)} onStarted={kick} />}
       {removing && (
-        <Modal title={`Delete draft v${removing.version}?`} onClose={() => setRemoving(null)} footer={<><button className="btn" autoFocus onClick={() => setRemoving(null)}>Cancel</button><button className="btn danger primary" onClick={() => api.del<ProductionData>(`/drafts/${removing.id}`).then((next) => (data.setData(next), setRemoving(null), toast('Draft deleted.'))).catch(fail)}>Delete permanently</button></>}>
+        <Modal title={`Delete draft v${removing.version}?`} onClose={() => setRemoving(null)} footer={<><button className="btn" data-autofocus="" onClick={() => setRemoving(null)}>Cancel</button><button className="btn danger primary" onClick={() => api.del<ProductionData>(`/drafts/${removing.id}`).then((next) => (data.setData(next), setRemoving(null), toast('Draft deleted.'))).catch(fail)}>Delete permanently</button></>}>
           <p>The draft and its rendered video file are erased. This cannot be undone.</p>
           <p className="muted small">Your storyboard, its saved versions, your footage and generated clips are not affected.</p>
         </Modal>
@@ -297,7 +297,7 @@ function GenerateDialog({ shot, version, videoId, cap, onClose, onStarted }: { s
     >
       <label className="field">
         <span>What the clip should show</span>
-        <textarea className="textarea" rows={4} autoFocus value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+        <textarea className="textarea" rows={4} data-autofocus="" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         <small>Starts from the shot’s Visual and Framing in storyboard version {version.version}. Planned length {planned} s, {version.storyboard.aspect}.</small>
       </label>
       {cap.generation === 'higgsfield' ? (

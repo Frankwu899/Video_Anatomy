@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { BRIEF_FIELDS, type Brief, type Message, type Proposal } from '../../../shared/types.ts';
 import { api, useData } from '../api.ts';
 import { NeedsProvider, useProject } from '../App.tsx';
-import { Empty, InlineEdit, Note, Spinner, useToast } from '../ui.tsx';
+import { Empty, InlineEdit, Note, Spinner, useToast, isSubmitEnter } from '../ui.tsx';
 
 interface Intake {
   brief: Brief;
@@ -134,9 +134,9 @@ export function BriefPage() {
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
                 // Enter sends; Shift+Enter adds a line. IME composition (Chinese input) never sends.
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  void send();
+                  if (isSubmitEnter(e)) void send();
                 }
               }}
             />

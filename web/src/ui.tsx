@@ -3,6 +3,13 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import type { TrashImpact } from '../../shared/types.ts';
 import { api, ApiError } from './api.ts';
 
+/**
+ * Enter pressed to submit — never while an IME is composing (Chinese, Japanese, Korean input),
+ * where Enter confirms a candidate. keyCode 229 covers Safari, which can report
+ * isComposing=false on the confirming keydown.
+ */
+export const isSubmitEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229;
+
 // ---------- Toasts ----------
 
 interface Toast {
@@ -54,6 +61,9 @@ export function Modal({ title, onClose, children, footer, wide, guard }: { title
   useEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
+    // showModal() focuses the first focusable element (the close button). Move focus to the
+    // control the dialog is about: the first field, or the safe action in a destructive confirmation.
+    dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     // Light dismiss where `closedby` is not supported yet (progressive enhancement).
     if (guard || 'closedBy' in HTMLDialogElement.prototype) return;
     const outside = (e: PointerEvent) => {
@@ -185,9 +195,9 @@ export function Prompt({ title, label, initial = '', confirm = 'Save', multiline
       <label className="field">
         <span>{label}</span>
         {multiline ? (
-          <textarea className="textarea" autoFocus rows={4} value={value} onChange={(e) => setValue(e.target.value)} />
+          <textarea className="textarea" data-autofocus="" rows={4} value={value} onChange={(e) => setValue(e.target.value)} />
         ) : (
-          <input className="input" autoFocus value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && submit()} />
+          <input className="input" data-autofocus="" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && submit()} />
         )}
         {hint && <small>{hint}</small>}
       </label>
@@ -227,7 +237,7 @@ export function ConfirmDelete({ type, id, permanent, onDone, onClose }: { type: 
       onClose={onClose}
       footer={
         <>
-          <button className="btn" autoFocus onClick={onClose}>
+          <button className="btn" data-autofocus="" onClick={onClose}>
             Cancel
           </button>
           <button className={`btn danger ${permanent ? 'primary' : ''}`} disabled={!impact || busy} onClick={act}>
@@ -295,7 +305,7 @@ export function InlineEdit({ value, onSave, placeholder = 'Add…', multiline, c
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) commit();
+        if (isSubmitEnter(e)) commit();
         if (e.key === 'Escape') {
           setDraft(value);
           setEditing(false);
