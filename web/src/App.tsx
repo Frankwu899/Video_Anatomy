@@ -1,4 +1,4 @@
-import { Activity, AudioLines, ChevronLeft, Clapperboard, FolderOpen, Lightbulb, ListVideo, MessageSquareText, MonitorPlay, Settings as SettingsIcon, Square, Trash2 } from 'lucide-react';
+import { Activity, AudioLines, ChevronLeft, Clapperboard, Compass, FolderOpen, Lightbulb, ListVideo, MessageSquareText, MonitorPlay, Settings as SettingsIcon, Square, Trash2 } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import type { Job, Project, SystemStatus } from '../../shared/types.ts';
@@ -6,6 +6,7 @@ import { api, useData } from './api.ts';
 import { Home } from './pages/Home.tsx';
 import { BriefPage } from './pages/Brief.tsx';
 import { LibraryPage } from './pages/Library.tsx';
+import { DiscoverPage } from './pages/Discover.tsx';
 import { ReviewPage } from './pages/Review.tsx';
 import { InsightsPage } from './pages/Insights.tsx';
 import { PlanPage } from './pages/Plan.tsx';
@@ -83,6 +84,7 @@ export function ProviderChip() {
 
 const NAV = [
   { to: 'brief', label: 'Brief', icon: MessageSquareText },
+  { to: 'discover', label: 'Discover', icon: Compass },
   { to: 'library', label: 'Library', icon: FolderOpen },
   { to: 'review', label: 'Review', icon: MonitorPlay },
   { to: 'insights', label: 'Insights', icon: Lightbulb },
@@ -230,6 +232,7 @@ function ProjectShell() {
           <Routes>
             <Route index element={<Navigate to={`${ctx.base}/brief`} replace />} />
             <Route path="brief" element={<BriefPage />} />
+            <Route path="discover" element={<DiscoverPage />} />
             <Route path="library" element={<LibraryPage />} />
             <Route path="review/:resourceId?" element={<ReviewPage />} />
             <Route path="insights" element={<InsightsPage />} />

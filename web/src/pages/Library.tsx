@@ -7,6 +7,7 @@ import { fmtTime, type Candidate, type Coverage, type DiscoveryRun, type Folder,
 import { api, fmtBytes, fmtCount, fmtDate, useData } from '../api.ts';
 import { JobStrip, useProject, useSystem } from '../App.tsx';
 import { ConfirmDelete, Empty, Menu, Modal, Note, Prompt, Spinner, useToast, isSubmitEnter } from '../ui.tsx';
+import { BulkDownloadDialog, PLATFORM_LABEL } from './Discover.tsx';
 
 type Row = Resource & { coverage: Coverage | null };
 interface Lib {
@@ -15,7 +16,7 @@ interface Lib {
   trashCount: number;
 }
 
-const PLATFORM: Record<string, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', other: 'Other' };
+const PLATFORM = PLATFORM_LABEL;
 const KIND_ICON = { video: Film, audio: Music, image: ImageIcon, document: FileText, link: Link2, other: FileIcon };
 const ORIGIN_LABEL: Record<Resource['origin'], string> = { upload: 'Uploaded', url: 'Acquired from URL', discovery: 'Acquired via Discovery', generated: 'AI-generated', draft: 'Agent-edited draft', link: 'External link — not acquired' };
 
@@ -51,7 +52,7 @@ export function LibraryPage() {
   const [layout, setLayout] = useState<'list' | 'grid'>('list');
   const [inspected, setInspected] = useState<string | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [dialog, setDialog] = useState<null | { kind: 'folder' | 'url' | 'discover' } | { kind: 'rename' | 'move' | 'delete'; target: Resource | Folder; isFolder: boolean } | { kind: 'bulk-move' }>(null);
+  const [dialog, setDialog] = useState<null | { kind: 'folder' | 'url' } | { kind: 'rename' | 'move' | 'delete'; target: Resource | Folder; isFolder: boolean } | { kind: 'bulk-move' }>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -137,11 +138,11 @@ export function LibraryPage() {
         <p className="grow">
           {selectedCount > 0 ? `${selectedCount} source${selectedCount === 1 ? '' : 's'} selected for analysis.` : 'Bring in references and production material. Mark the sources you want analysed.'}
         </p>
-        <button className="btn" onClick={() => setDialog({ kind: 'discover' })}>
+        <button className="btn" onClick={() => navigate(`${base}/discover`)}>
           <Sparkles size={15} /> Discover
         </button>
         <button className="btn" onClick={() => setDialog({ kind: 'url' })}>
-          <Link2 size={15} /> Paste URL
+          <Link2 size={15} /> Paste links
         </button>
         <button className="btn primary" onClick={() => fileInput.current?.click()} disabled={uploading > 0}>
           {uploading ? <Spinner /> : <Upload size={15} />} Upload
@@ -404,8 +405,7 @@ export function LibraryPage() {
           onDone={() => (toast('Moved to Trash.', 'Restore it from Trash at any time.'), setInspected(null), dialog.isFolder && setFolderId('all'), lib.reload())}
         />
       )}
-      {dialog?.kind === 'url' && <UrlDialog onClose={() => setDialog(null)} onStarted={() => (kick(), lib.reload())} />}
-      {dialog?.kind === 'discover' && <DiscoverDialog onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'url' && <BulkDownloadDialog onClose={() => (setDialog(null), lib.reload())} />}
     </div>
   );
 }
@@ -430,159 +430,6 @@ function MoveDialog({ tree, allowRoot, onPick, onClose }: { tree: { folder: Fold
           </li>
         ))}
       </ul>
-    </Modal>
-  );
-}
-
-function UrlDialog({ onClose, onStarted }: { onClose: () => void; onStarted: () => void }) {
-  const { project, base } = useProject();
-  const { status } = useSystem();
-  const { toast, fail } = useToast();
-  const [url, setUrl] = useState('');
-  const [busy, setBusy] = useState(false);
-  const ready = Boolean(status?.tools.ytdlp);
-  const acquire = async () => {
-    setBusy(true);
-    try {
-      await api.post(`/projects/${project.id}/acquire`, { url: url.trim() });
-      toast('Acquiring the video…', 'It will appear in References when the download finishes.');
-      onStarted();
-      onClose();
-    } catch (e) {
-      fail(e);
-      setBusy(false);
-    }
-  };
-  const saveLink = () => api.post(`/projects/${project.id}/links`, { url: url.trim() }).then(() => (toast('Saved as a link only.', 'Nothing was downloaded. It cannot be analysed until it is acquired.'), onStarted(), onClose())).catch(fail);
-  return (
-    <Modal
-      title="Acquire a video from a URL"
-      onClose={onClose}
-      footer={
-        <>
-          <button className="btn" disabled={!url.trim()} onClick={saveLink} title="Keeps the address as a reference record. Nothing is downloaded.">
-            Save link only
-          </button>
-          <button className="btn primary" disabled={!url.trim() || !ready || busy} onClick={acquire}>
-            {busy && <Spinner />} Acquire into References
-          </button>
-        </>
-      }
-    >
-      <label className="field">
-        <span>Link to a video page</span>
-        <input className="input" data-autofocus="" type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
-        <small>YouTube, TikTok, Instagram and most other video sites. No search is run. The video is downloaded to this project together with its link, creator and the metrics available at that moment.</small>
-      </label>
-      {!ready && <Note kind="warn">Acquisition needs <b>yt-dlp</b> on this computer and it was not found (see README → Setup). You can still save the link as a record, or download the file yourself and upload it.</Note>}
-      <Note kind="plain">Only publicly accessible videos can be acquired. Private, login-only or region-blocked videos are reported as unavailable — the app does not bypass access restrictions. Use references in line with the platform’s terms and the rights you have.</Note>
-    </Modal>
-  );
-}
-
-function DiscoverDialog({ onClose }: { onClose: () => void }) {
-  const { project, tick, kick, jobFor, base } = useProject();
-  const data = useData<{ runs: DiscoveryRun[]; capabilities: { acquisitionReady: boolean; platforms: { platform: string; discovery: string; verified: boolean; acquisition: string }[] } }>(`/projects/${project.id}/discovery`, [tick]);
-  const { fail, toast } = useToast();
-  const [instruction, setInstruction] = useState(project.brief.fields.objective?.value ?? '');
-  const [region, setRegion] = useState('US');
-  const [days, setDays] = useState(90);
-  const job = jobFor('discovery');
-  const run = data.data?.runs[0];
-  const start = () => api.post(`/projects/${project.id}/discovery`, { instruction, region, days }).then(kick).catch(fail);
-  const acquire = (c: Candidate) => api.post(`/projects/${project.id}/acquire`, { candidateId: c.id }).then(() => (toast('Acquiring…', 'It will appear in References.'), kick())).catch(fail);
-
-  return (
-    <Modal title="Discover references" wide onClose={onClose}>
-      <div className="row wrap top">
-        <label className="field grow" style={{ minInlineSize: 260 }}>
-          <span>What are you looking for?</span>
-          <input className="input" data-autofocus="" value={instruction} placeholder="e.g. short product demos for reusable water bottles" onChange={(e) => setInstruction(e.target.value)} onKeyDown={(e) => isSubmitEnter(e) && !job && start()} />
-        </label>
-        <label className="field" style={{ inlineSize: 80 }}>
-          <span>Region</span>
-          <input className="input" value={region} maxLength={2} onChange={(e) => setRegion(e.target.value.toUpperCase())} />
-        </label>
-        <label className="field" style={{ inlineSize: 120 }}>
-          <span>Uploaded within</span>
-          <select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-            <option value={30}>30 days</option>
-            <option value={90}>90 days</option>
-            <option value={365}>1 year</option>
-          </select>
-        </label>
-        <button className="btn primary" style={{ alignSelf: 'flex-end' }} disabled={!instruction.trim() || Boolean(job)} onClick={start}>
-          {job ? <Spinner /> : <Sparkles size={15} />} Find references
-        </button>
-      </div>
-      {job && <JobStrip job={job} />}
-
-      {data.data && (
-        <details>
-          <summary className="small" style={{ cursor: 'pointer', fontWeight: 600 }}>What Discovery can and cannot do on each platform</summary>
-          <div className="table-wrap" style={{ marginBlockStart: 6 }}>
-            <table className="table small">
-              <thead><tr><th>Platform</th><th>Finding &amp; popularity</th><th>Acquiring the file</th></tr></thead>
-              <tbody>
-                {data.data.capabilities.platforms.map((p) => (
-                  <tr key={p.platform}>
-                    <td style={{ fontWeight: 600 }}>{PLATFORM[p.platform] ?? p.platform}</td>
-                    <td>{p.discovery}</td>
-                    <td>{p.acquisition}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      )}
-
-      {run && run.status === 'complete' && (
-        <>
-          <Note kind="plain">
-            <b>How this shortlist was made.</b> {run.basis.method}
-            <div className="small" style={{ marginBlockStart: 4 }}>
-              <b>Scope:</b> {run.basis.scope}. <b>Searches:</b> {run.basis.queries.join(' · ')}
-            </div>
-            <ul className="small" style={{ margin: '4px 0 0', paddingInlineStart: 18 }}>
-              {run.basis.limits.map((l) => <li key={l}>{l}</li>)}
-            </ul>
-          </Note>
-          <ul className="list" style={{ gap: 6 }}>
-            {run.candidates?.map((c) => (
-              <li key={c.id} className="row top" style={{ padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 10, background: '#fff' }}>
-                {c.thumb ? <img src={c.thumb} alt="" style={{ inlineSize: 96, blockSize: 54, objectFit: 'cover', borderRadius: 6 }} /> : <span className="thumb" style={{ inlineSize: 96, blockSize: 54 }}><Search size={16} /></span>}
-                <div className="grow col gap-4">
-                  <div className="row wrap">
-                    <b>{c.title}</b>
-                    <span className="chip">{PLATFORM[c.platform] ?? c.platform}</span>
-                    {c.kind === 'link' && <span className="chip warn">Search link · no metrics</span>}
-                  </div>
-                  {c.creator && <span className="muted small">{c.creator}</span>}
-                  <span className="small">{c.reason}</span>
-                  {c.kind === 'verified' && (
-                    <div className="row wrap small muted">
-                      <span title="How well the title and description fit your task. Judged without seeing view counts.">Relevance <span className="bar"><i style={{ inlineSize: `${Math.round((c.scores.relevance ?? 0) * 100)}%` }} /></span></span>
-                      <span title="Rank inside this result set only.">Popularity <span className="bar blue"><i style={{ inlineSize: `${Math.round((c.scores.popularity ?? 0) * 100)}%` }} /></span></span>
-                      <span>{fmtCount(c.metrics.views)} views · {fmtCount(c.metrics.likes)} likes · {fmtCount(c.metrics.comments)} comments · {c.metrics.ageDays ?? '—'} days old</span>
-                    </div>
-                  )}
-                </div>
-                <div className="col gap-4">
-                  <a className="btn sm" href={c.url} target="_blank" rel="noreferrer noopener"><ExternalLink size={13} /> Open</a>
-                  {c.kind === 'verified' &&
-                    (c.status === 'acquired' ? <span className="chip ok">In library</span> : c.status === 'acquiring' ? <span className="chip violet">Acquiring…</span> : (
-                      <button className="btn sm primary" disabled={!data.data?.capabilities.acquisitionReady} title={data.data?.capabilities.acquisitionReady ? 'Download into References' : 'Needs yt-dlp on this computer'} onClick={() => acquire(c)}>
-                        {c.status === 'failed' ? 'Retry acquire' : 'Acquire'}
-                      </button>
-                    ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {run && run.status !== 'complete' && run.status !== 'processing' && <Note kind="warn">The last search {run.status === 'stopped' ? 'was stopped' : 'did not finish'}. Nothing was added to the library.</Note>}
     </Modal>
   );
 }
