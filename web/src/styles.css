@@ -550,3 +550,7 @@ details.basis[open] summary svg { rotate: 180deg; }
 
 /* The results toolbar stays visible while scrolling through cards. */
 .discover-bar { position: sticky; inset-block-start: 0; z-index: 2; background: rgb(252 252 255 / 0.96); border-start-start-radius: var(--radius); border-start-end-radius: var(--radius); }
+
+/* Selected tab: an underline as well as colour, so it survives forced-colours mode (WCAG 1.4.1). */
+[role="tab"] { position: relative; }
+[role="tab"][aria-selected="true"]::after { content: ''; position: absolute; inset-inline: 8px; inset-block-end: 2px; border-block-end: 2px solid currentColor; border-radius: 2px; }

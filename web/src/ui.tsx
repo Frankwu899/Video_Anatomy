@@ -10,6 +10,22 @@ import { api, ApiError } from './api.ts';
  */
 export const isSubmitEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229;
 
+/**
+ * Arrow-key navigation for a role="tablist": selection follows focus (Modern Web Guidance → tabs).
+ * Tabs use roving tabindex: the selected tab is 0, the others -1.
+ */
+export function tabKeys(e: React.KeyboardEvent<HTMLElement>) {
+  const keys = ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End'];
+  if (!keys.includes(e.key)) return;
+  const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)')];
+  const i = tabs.indexOf(document.activeElement as HTMLButtonElement);
+  if (i < 0 || !tabs.length) return;
+  e.preventDefault();
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + tabs.length) % tabs.length;
+  tabs[next].focus();
+  tabs[next].click();
+}
+
 // ---------- Toasts ----------
 
 interface Toast {

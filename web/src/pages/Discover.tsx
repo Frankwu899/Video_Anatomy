@@ -5,7 +5,7 @@ import type { Acquisition, Candidate, DiscoveryPlatform, DiscoveryRun, VideoForm
 import { fmtTime } from '../../../shared/types.ts';
 import { api, fmtCount, fmtDate, useData } from '../api.ts';
 import { JobStrip, useProject, useSystem } from '../App.tsx';
-import { Empty, isSubmitEnter, Modal, Note, Spinner, useToast } from '../ui.tsx';
+import { Empty, isSubmitEnter, Modal, Note, Spinner, tabKeys, useToast } from '../ui.tsx';
 
 export const PLATFORM_LABEL: Record<string, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', other: 'Web' };
 const BROWSERS = [
@@ -335,9 +335,9 @@ export function DiscoverPage() {
       ) : (
         <section className="panel" style={{ flex: 'none' }} aria-label="Results">
           <div className="panel-head discover-bar" style={{ flexWrap: 'wrap' }}>
-            <div className="row" role="tablist" aria-label="Format">
+            <div className="row" role="tablist" aria-label="Format" onKeyDown={tabKeys}>
               {(['short', 'long'] as const).map((f) => (
-                <button key={f} role="tab" aria-selected={tab === f} className={`btn sm ${tab === f ? 'primary' : 'ghost'}`} onClick={() => setTab(f)}>
+                <button type="button" id={`results-${f}`} key={f} role="tab" tabIndex={tab === f ? 0 : -1} aria-selected={tab === f} className={`btn sm ${tab === f ? 'primary' : 'ghost'}`} onClick={() => setTab(f)}>
                   {f === 'short' ? <Smartphone size={13} /> : <Tv size={13} />} {f === 'short' ? 'Short-form' : 'Long-form'} ({counts[f]})
                 </button>
               ))}
@@ -376,7 +376,7 @@ export function DiscoverPage() {
             </div>
           )}
 
-          <div>
+          <div role="tabpanel" aria-labelledby={`results-${tab}`}>
             {visible.length === 0 ? (
               <Empty icon={<Film size={28} />} title={`No ${tab === 'short' ? 'short-form' : 'long-form'} results${platformFilter === 'all' ? '' : ` on ${PLATFORM_LABEL[platformFilter]}`}`} />
             ) : (

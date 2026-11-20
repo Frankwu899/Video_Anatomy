@@ -7,7 +7,7 @@ import { fmtDate } from '../api.ts';
 import { PLATFORM_LABEL } from './Discover.tsx';
 import { api, useData } from '../api.ts';
 import { JobStrip, NeedsProvider, useProject } from '../App.tsx';
-import { Empty, Note, Spinner, useToast } from '../ui.tsx';
+import { Empty, Note, Spinner, tabKeys, useToast } from '../ui.tsx';
 
 interface ReviewData {
   resource: Resource;
@@ -231,23 +231,25 @@ export function ReviewPage() {
         </section>
 
         <section className="panel" aria-label="Evidence and analysis">
-          <div className="panel-head" role="tablist" aria-label="Panel" style={{ minBlockSize: 40, paddingBlock: 6 }}>
-            <button role="tab" aria-selected={panelTab === 'evidence'} className={`btn sm ${panelTab === 'evidence' ? 'primary' : 'ghost'}`} onClick={() => setPanelTab('evidence')}>
+          <div className="panel-head" role="tablist" aria-label="Panel" style={{ minBlockSize: 40, paddingBlock: 6 }} onKeyDown={tabKeys}>
+            <button type="button" id="tab-evidence" role="tab" tabIndex={panelTab === 'evidence' ? 0 : -1} aria-selected={panelTab === 'evidence'} className={`btn sm ${panelTab === 'evidence' ? 'primary' : 'ghost'}`} onClick={() => setPanelTab('evidence')}>
               <ScanSearch size={13} /> Evidence
             </button>
-            <button role="tab" aria-selected={panelTab === 'analysis'} className={`btn sm ${panelTab === 'analysis' ? 'primary' : 'ghost'}`} onClick={() => setPanelTab('analysis')}>
+            <button type="button" id="tab-analysis" role="tab" tabIndex={panelTab === 'analysis' ? 0 : -1} aria-selected={panelTab === 'analysis'} className={`btn sm ${panelTab === 'analysis' ? 'primary' : 'ghost'}`} onClick={() => setPanelTab('analysis')}>
               <Microscope size={13} /> Video analysis
               {data.analysis.current ? <span className={`chip ${data.analysis.evidenceChanged ? 'warn' : 'ok'}`} style={{ marginInlineStart: 4 }}>{data.analysis.evidenceChanged ? 'Out of date' : 'Done'}</span> : null}
             </button>
           </div>
           {panelTab === 'analysis' ? (
-            <AnalysisPanel data={data} job={analysisJob ?? (job && !hasSome ? job : undefined)} onRun={runAnalysis} onSeek={(t) => seek(t, true)} />
+            <div role="tabpanel" aria-labelledby="tab-analysis" className="col grow" style={{ minBlockSize: 0 }}>
+              <AnalysisPanel data={data} job={analysisJob ?? (job && !hasSome ? job : undefined)} onRun={runAnalysis} onSeek={(t) => seek(t, true)} />
+            </div>
           ) : (
-          <>
+          <div role="tabpanel" aria-labelledby="tab-evidence" className="col grow" style={{ minBlockSize: 0, gap: 0 }}>
           <div className="panel-head" style={{ flexWrap: 'wrap' }}>
-            <div className="row" role="tablist" aria-label="Filter evidence">
+            <div className="row" role="tablist" aria-label="Filter evidence" onKeyDown={tabKeys}>
               {(['all', 'speech', 'screen_text', 'visual'] as const).map((f) => (
-                <button key={f} role="tab" aria-selected={filter === f} className={`btn sm ${filter === f ? 'primary' : 'ghost'}`} onClick={() => setFilter(f)}>
+                <button type="button" key={f} role="tab" tabIndex={filter === f ? 0 : -1} aria-selected={filter === f} className={`btn sm ${filter === f ? 'primary' : 'ghost'}`} onClick={() => setFilter(f)}>
                   {f === 'all' ? 'All' : TRACK_LABEL[f]}
                 </button>
               ))}
@@ -325,7 +327,7 @@ export function ReviewPage() {
               {missing.length > 4 && ` · and ${missing.length - 4} more`}. Finished parts and your corrections are kept when you retry.
             </div>
           )}
-          </>
+          </div>
           )}
         </section>
       </div>
