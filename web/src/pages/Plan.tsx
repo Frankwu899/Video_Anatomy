@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Check, Clapperboard, Download, History, Layers, ListVideo, Pencil, Plus, Save, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { fmtTime, type Direction, type DirectionContent, type Job, type Series, type Shot, type Storyboard, type StoryboardVersion, type Video } from '../../../shared/types.ts';
+import { fmtTime, type Blueprint, type Direction, type DirectionContent, type Job, type Series, type Shot, type Storyboard, type StoryboardVersion, type Video } from '../../../shared/types.ts';
 import { api, fmtDate, useData } from '../api.ts';
 import { JobStrip, NeedsProvider, useProject, useSystem } from '../App.tsx';
 import { ConfirmDelete, Empty, InlineEdit, Menu, Modal, Note, Prompt, Spinner, useToast } from '../ui.tsx';
@@ -13,6 +13,8 @@ interface PlanData {
 }
 interface VideoData {
   video: Video;
+  blueprint: Blueprint | null;
+  latestBlueprint: Blueprint | null;
   directions: Direction[];
   versions: StoryboardVersion[];
   review: { briefChangedAt: string | null; directionStale: boolean; storyboardStale: boolean };
@@ -230,6 +232,8 @@ function VideoPlan({ videoId, onChanged }: { videoId: string; onChanged: () => v
         <InlineEdit label="topic" multiline value={video.topic} placeholder="What this video covers, and for whom (optional)" onSave={(topic) => api.patch(`/videos/${video.id}`, { topic }).then(() => data.reload()).catch(fail)} />
       </div>
 
+      <BlueprintBanner data={d} onChange={() => data.reload()} />
+
       {/* ----- Step 1: direction ----- */}
       <div className="row between wrap" style={{ paddingInline: 4 }}>
         <h2>1 · Direction</h2>
@@ -263,6 +267,13 @@ function VideoPlan({ videoId, onChanged }: { videoId: string; onChanged: () => v
                     <div key={k}><dt>{label}</dt><dd>{dir.content[k]}</dd></div>
                   ))}
                 </dl>
+                {((dir.content.usesBeats?.length ?? 0) > 0 || (dir.content.usesTechniques?.length ?? 0) > 0) && (
+                  <div className="row wrap small" style={{ gap: 4 }}>
+                    <span className="muted">Uses</span>
+                    {dir.content.usesBeats?.map((b) => <span key={`b-${b}`} className="chip blue">{b}</span>)}
+                    {dir.content.usesTechniques?.map((t) => <span key={`t-${t}`} className="chip violet">{t}</span>)}
+                  </div>
+                )}
                 {dir.content.assumptions.length > 0 && (
                   <Note kind="warn">
                     <b>Assumes</b>
@@ -585,4 +596,37 @@ function StoryboardEditor({ data, approved, canGenerate, onGenerate, onChange }:
       )}
     </div>
   );
+}
+
+function BlueprintBanner({ data, onChange }: { data: VideoData; onChange: () => void }) {
+  const { base } = useProject();
+  const { fail } = useToast();
+  const { video, blueprint, latestBlueprint } = data;
+  const attach = (id: string | null) => api.patch(`/videos/${video.id}`, { blueprintId: id }).then(onChange).catch(fail);
+  if (blueprint?.result)
+    return (
+      <div className="note plain" style={{ alignItems: 'center' }}>
+        <Layers size={15} />
+        <div className="grow col" style={{ gap: 2 }}>
+          <span>
+            <b>Planned from a blueprint:</b> {blueprint.result.summary}
+          </span>
+          <span className="small muted">
+            {blueprint.result.structure.map((b) => b.label).join(' → ')} · {blueprint.result.techniques.length} techniques
+          </span>
+        </div>
+        <Link className="btn sm" to={`${base}/insights`}>View</Link>
+        {latestBlueprint && latestBlueprint.id !== blueprint.id && <button className="btn sm" onClick={() => attach(latestBlueprint.id)}>Use the newest</button>}
+        <button className="btn ghost sm" onClick={() => attach(null)}>Detach</button>
+      </div>
+    );
+  if (latestBlueprint?.result)
+    return (
+      <div className="note plain" style={{ alignItems: 'center' }}>
+        <Layers size={15} />
+        <span className="grow">A blueprint from Insights is available: {latestBlueprint.result.summary}</span>
+        <button className="btn sm primary" onClick={() => attach(latestBlueprint.id)}>Plan from it</button>
+      </div>
+    );
+  return null;
 }
