@@ -75,6 +75,8 @@ export const AnalysisOut = z.object({
 export const TopicsOut = z.object({ topics: arr(z.object({ title: S, topic: S, why: S })) });
 
 export const DirectionOut = z.object({
+  usesBeats: arr(S),
+  usesTechniques: arr(S),
   title: S,
   premise: S,
   opening: S,
@@ -117,18 +119,40 @@ export const EdlOut = z.object({
   notes: arr(S),
 });
 
+export const VideoAnalysisOut = z.object({
+  format: z.preprocess((v) => (v === 'short' ? 'short' : 'long'), z.enum(['short', 'long'])),
+  structure: arr(z.object({ label: S, role: S, startS: N, endS: N })),
+  techniques: arr(z.object({ name: S, whatItDoes: S, startS: N, quote: S })),
+  hook: S,
+  cta: S,
+  limits: arr(S),
+});
+
+const BpCitation = z.object({ ref: S, startS: N, quote: S });
+export const BlueprintOut = z.object({
+  setType: z.preprocess((v) => (v === 'single' || v === 'series' ? v : 'mixed'), z.enum(['single', 'series', 'mixed'])),
+  format: z.preprocess((v) => (v === 'short' ? 'short' : 'long'), z.enum(['short', 'long'])),
+  summary: S,
+  structure: arr(z.object({ label: S, purpose: S, share: NullableN, seconds: NullableN, guidance: S, citations: arr(BpCitation) })),
+  techniques: arr(z.object({ name: S, howToUse: S, why: S, citations: arr(BpCitation) })),
+  avoid: arr(S),
+  options: arr(S),
+  limits: S,
+});
+
 export const QueriesOut = z.object({ queries: arr(S), category: S });
 export const JudgeOut = z.object({ judgements: arr(z.object({ id: S, relevance: N, reason: S })) });
 
 export const SKILL_SCHEMAS = {
   'grill-me-intake': IntakeOut,
   'frame-observation': FramesOut,
-  'reference-analysis': AnalysisOut,
   'topic-ideation': TopicsOut,
   'creative-direction': DirectionsOut,
   storyboard: StoryboardOut,
   'editing-agent': EdlOut,
   'discovery-scout': z.unknown(),
+  'video-analysis': VideoAnalysisOut,
+  'blueprint-synthesis': BlueprintOut,
 } as const;
 
 export type SkillName = keyof typeof SKILL_SCHEMAS;

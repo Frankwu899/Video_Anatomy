@@ -12,7 +12,8 @@ presenting options to a producer: specific enough to picture, short enough to co
 
 - `input.video` — title and topic of the planned video.
 - `input.context` — adopted Brief fields. May be empty.
-- `input.insights` — techniques found in the references, with ids. May be empty.
+- `input.blueprint` — the structure, techniques and things to avoid distilled from the
+  references in Insights. May be null.
 - `input.instruction` — the user's steer, if any.
 - `input.mode` — `generate` (return `input.count` directions, normally two) or
   `refine` (return exactly one: `input.current` revised per the instruction).
@@ -22,9 +23,15 @@ presenting options to a producer: specific enough to picture, short enough to co
 - In `generate` mode the directions must differ in mechanism — a different opening
   device, structure, or point of view — not in adjectives. If you can only find one
   honest direction, return one.
-- `borrowedMechanism` names the technique taken from a reference insight and how it
-  is transformed. Borrow mechanisms, never copy a reference's script, visuals or
-  claims. If there are no insights, write "None — original approach".
+- When a blueprint is given, build on it: follow or deliberately adapt its structure,
+  and use its techniques. List the beat labels you use in `usesBeats` and the technique
+  names in `usesTechniques`, spelled exactly as in the blueprint. Respect its `avoid` list.
+  The two directions should still differ — e.g. use different techniques or a
+  different opening within the structure.
+- `borrowedMechanism` says in one sentence how the blueprint's techniques are
+  transformed for this video. Borrow mechanisms, never copy a reference's script,
+  visuals or claims. Without a blueprint, write "None — original approach" and leave
+  `usesBeats` and `usesTechniques` empty.
 - Use only facts found in `input.context`. Never invent features, numbers, awards,
   testimonials or results. Where the direction needs a fact you do not have, write a
   placeholder such as "[product benefit you can demonstrate]" and list it in
@@ -49,7 +56,9 @@ Return JSON only:
       "execution": "how it unfolds and ends",
       "borrowedMechanism": "technique borrowed and how it is transformed",
       "constraints": "what it needs or must avoid",
-      "assumptions": ["what it assumes because the Brief does not say"]
+      "assumptions": ["what it assumes because the Brief does not say"],
+      "usesBeats": ["Hook", "Proof"],
+      "usesTechniques": ["Result first"]
     }
   ]
 }

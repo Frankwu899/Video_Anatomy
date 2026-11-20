@@ -13,12 +13,14 @@ let refA = '';
 let refB = '';
 let clip1 = '';
 let clip2 = '';
+let longRef = '';
 
 beforeAll(async () => {
   refA = makeVideo('reference-a.mp4', 10);
   refB = makeVideo('reference-b.mp4', 6);
   clip1 = makeVideo('S01 kitchen wide.mp4', 6, { size: '640x360' });
   clip2 = makeVideo('broll hands.mp4', 5, { size: '640x360', audio: false });
+  longRef = makeVideo('long-explainer.mp4', 95, { size: '320x180' });
   await startServer();
 });
 
@@ -301,59 +303,144 @@ describe('recognition and recovery (M5, scenario 4)', () => {
   });
 });
 
-describe('analysis with source-linked insights (M7, scenarios 1, 5, 6)', () => {
-  it('analyses references without a Brief and links every insight to a real moment', async () => {
+describe('per-video analysis and the blueprint (M6, M7, scenarios 1, 5, 6)', () => {
+  const setCreator = async (id: string, creator: string) => {
+    const { q } = await import('../server/db.ts');
+    const row = q.get<any>('SELECT source_json FROM resources WHERE id = ?', id);
+    q.update('resources', id, { source: { ...row.source, creator } });
+  };
+  const allJobs = async () => (await import('../server/jobs.ts')).waitForAllJobs();
+
+  it('analyses one video only when asked, recognising it first if needed, and stores the result', async () => {
     const project = await ok('POST', '/projects', { name: 'No brief' });
     state.p4 = project.id;
     const [r] = await upload(project.id, [refA]);
     state.p4ref = r.id;
-    await settle((await ok('POST', `/resources/${r.id}/recognize`)).job.id);
-    await ok('PATCH', `/resources/${r.id}`, { selected: true });
-    const started = await ok('POST', `/projects/${project.id}/analyses`, {});
-    expect((await settle(started.job.id)).status).toBe('completed');
-    const { current } = await ok('GET', `/projects/${project.id}/analyses`);
-    expect(current.result.insights.length).toBeGreaterThanOrEqual(1);
-    expect(current.result.insights.length).toBeLessThanOrEqual(5);
-    expect(current.result.references[0].beats.length).toBeGreaterThan(1);
-    for (const insight of current.result.insights) {
-      expect(insight.citations.length).toBeGreaterThan(0);
-      for (const c of insight.citations) {
-        expect(c.resourceId).toBe(r.id);
-        expect(c.supported).toBe(true);
-        expect(c.startS).toBeGreaterThanOrEqual(0);
-        expect(c.startS).toBeLessThanOrEqual(10);
-      }
-    }
-    state.analysisId = current.id;
+    let review = await ok('GET', `/resources/${r.id}/review`);
+    expect(review.analysis.current).toBeNull(); // nothing runs by itself
+    const refused = await api('POST', `/resources/${r.id}/analyse`, {});
+    expect(refused.status).toBe(409);
+    expect((refused.data as any).recovery).toMatch(/Recognise and analyse/);
+    await settle((await ok('POST', `/resources/${r.id}/analyse`, { recognizeFirst: true })).job.id);
+    await allJobs();
+    review = await ok('GET', `/resources/${r.id}/review`);
+    const a = review.analysis.current.result;
+    expect(review.format).toBe('short');
+    expect(a.format).toBe('short');
+    expect(a.structure.length).toBeGreaterThanOrEqual(3);
+    expect(a.structure.length).toBeLessThanOrEqual(7);
+    expect(a.techniques.length).toBeLessThanOrEqual(3);
+    expect(a.techniques.every((t: any) => t.supported && t.startS >= 0 && t.startS <= 10)).toBe(true);
+    const list = await ok('GET', `/projects/${project.id}/review-list`);
+    expect(list.find((x: any) => x.id === r.id).analysis).toBe('current');
+    state.p4analysis = review.analysis.current.id;
   });
 
-  it('keeps citations working after the source is renamed and moved', async () => {
+  it('flags an analysis when evidence is corrected, and keeps it', async () => {
+    const review = await ok('GET', `/resources/${state.p4ref}/review`);
+    const line = review.evidence.find((e: any) => e.track === 'speech');
+    await ok('PATCH', `/evidence/${line.id}`, { text: 'A corrected line.' });
+    const after = await ok('GET', `/resources/${state.p4ref}/review`);
+    expect(after.analysis.evidenceChanged).toBe(true);
+    expect(after.analysis.current.id).toBe(state.p4analysis);
+    expect((await ok('GET', `/projects/${state.p4}/review-list`))[0].analysis).toBe('stale');
+    await ok('POST', `/evidence/${line.id}/revert`);
+    expect((await ok('GET', `/resources/${state.p4ref}/review`)).analysis.evidenceChanged).toBe(false);
+  });
+
+  it('turns one reference into a blueprint with citations that open real moments', async () => {
+    const started = await ok('POST', `/projects/${state.p4}/blueprints`, { resourceIds: [state.p4ref] });
+    expect(started.analysing).toBe(0); // the stored analysis is reused, not paid for again
+    expect((await settle(started.job.id)).status).toBe('completed');
+    const { current } = await ok('GET', `/projects/${state.p4}/blueprints`);
+    const b = current.result;
+    expect(b.setType).toBe('single');
+    expect(b.format).toBe('short');
+    expect(b.refs).toEqual([expect.objectContaining({ key: 'A', resourceId: state.p4ref })]);
+    expect(b.structure.length).toBeGreaterThan(0);
+    expect(b.techniques.length).toBeGreaterThanOrEqual(3);
+    expect(b.techniques.length).toBeLessThanOrEqual(5);
+    expect(b.options).toEqual([]);
+    const cites = [...b.structure, ...b.techniques].flatMap((x: any) => x.citations);
+    expect(cites.length).toBeGreaterThan(0);
+    expect(cites.every((c: any) => c.resourceId === state.p4ref && c.supported)).toBe(true);
+    state.blueprint = current.id;
+  });
+
+  it('keeps blueprint citations working after the source is renamed and moved', async () => {
     const lib = await ok('GET', `/projects/${state.p4}/library`);
     const references = lib.folders.find((f: any) => f.systemKey === 'references');
     await ok('PATCH', `/resources/${state.p4ref}`, { name: 'hero reference.mp4', folderId: references.id });
-    const { current, sources } = await ok('GET', `/projects/${state.p4}/analyses`);
-    expect(current.id).toBe(state.analysisId);
-    expect(sources[current.result.insights[0].citations[0].resourceId].name).toBe('hero reference.mp4');
-    const review = await ok('GET', `/resources/${state.p4ref}/review`);
-    expect(review.evidence.length).toBeGreaterThan(0);
+    const { current, sources } = await ok('GET', `/projects/${state.p4}/blueprints`);
+    expect(current.id).toBe(state.blueprint);
+    expect(sources[current.result.refs[0].resourceId].name).toBe('hero reference.mp4');
   });
 
-  it('a failed run leaves the previous analysis current', async () => {
+  it('combines a series from one creator, analysing what is missing first', async () => {
+    const [b] = await upload(state.p4, [refB]);
+    state.p4refB = b.id;
+    await settle((await ok('POST', `/resources/${b.id}/recognize`)).job.id);
+    await setCreator(state.p4ref, 'Same Creator');
+    await setCreator(b.id, 'same creator');
+    const started = await ok('POST', `/projects/${state.p4}/blueprints`, { resourceIds: [state.p4ref, b.id] });
+    expect(started.analysing).toBe(1);
+    expect((await settle(started.job.id)).status).toBe('completed');
+    const { current } = await ok('GET', `/projects/${state.p4}/blueprints`);
+    expect(current.result.setType).toBe('series');
+    expect(current.result.refs.map((r: any) => r.key)).toEqual(['A', 'B']);
+    expect((await ok('GET', `/resources/${b.id}/review`)).analysis.current).not.toBeNull();
+  });
+
+  it('treats references from different creators as a mixed set with options', async () => {
+    await setCreator(state.p4refB, 'Another Creator');
+    const started = await ok('POST', `/projects/${state.p4}/blueprints`, { resourceIds: [state.p4ref, state.p4refB] });
+    expect(started.analysing).toBe(0);
+    await settle(started.job.id);
+    const { current } = await ok('GET', `/projects/${state.p4}/blueprints`);
+    expect(current.result.setType).toBe('mixed');
+    expect(current.result.options.length).toBeGreaterThan(0);
+    state.blueprint = current.id;
+  });
+
+  it('refuses to average short- and long-form references and offers the split', async () => {
+    const [long] = await upload(state.p4, [longRef]);
+    await settle((await ok('POST', `/resources/${long.id}/recognize`)).job.id);
+    const res = await api('POST', `/projects/${state.p4}/blueprints`, { resourceIds: [state.p4ref, long.id] });
+    expect(res.status).toBe(200);
+    expect((res.data as any).needsSplit).toEqual({ short: [state.p4ref], long: [long.id] });
+    const { history } = await ok('GET', `/projects/${state.p4}/blueprints`);
+    expect(history[0].id).toBe(state.blueprint); // nothing was started
+    await ok('POST', '/trash/move', { type: 'resource', id: long.id });
+  });
+
+  it('a failed run leaves the previous blueprint current', async () => {
     const { mockControls } = await import('../server/ai/mock.ts');
     mockControls.failSkills = 1;
-    const started = await ok('POST', `/projects/${state.p4}/analyses`, {});
+    const started = await ok('POST', `/projects/${state.p4}/blueprints`, { resourceIds: [state.p4ref] });
     expect((await settle(started.job.id)).status).toBe('failed');
-    const { current, history } = await ok('GET', `/projects/${state.p4}/analyses`);
-    expect(current.id).toBe(state.analysisId);
+    mockControls.failSkills = 0;
+    const { current, history } = await ok('GET', `/projects/${state.p4}/blueprints`);
+    expect(current.id).toBe(state.blueprint);
     expect(history[0].status).toBe('failed');
   });
 
-  it('refuses to analyse before any recognition exists, with a recovery hint', async () => {
+  it('refuses references that are not recognised yet, with a recovery hint', async () => {
     const project = await ok('POST', '/projects', { name: 'Unrecognised' });
     const [r] = await upload(project.id, [refB]);
-    const res = await api('POST', `/projects/${project.id}/analyses`, { resourceIds: [r.id] });
+    const res = await api('POST', `/projects/${project.id}/blueprints`, { resourceIds: [r.id] });
     expect(res.status).toBe(409);
-    expect((res.data as any).recovery).toMatch(/recognition/);
+    expect((res.data as any).recovery).toMatch(/Recognise and analyse/);
+  });
+
+  it('sorts and filters the Review list', async () => {
+    const { sortAndFilter } = await import('../shared/review.ts');
+    const rows = await ok('GET', `/projects/${state.p4}/review-list`);
+    expect(sortAndFilter(rows, { sort: 'name', filter: 'all', query: '' }).map((r: any) => r.name)).toEqual(['hero reference.mp4', 'reference-b.mp4']);
+    expect(sortAndFilter(rows, { sort: 'newest', filter: 'all', query: '' })[0].name).toBe('reference-b.mp4');
+    expect(sortAndFilter(rows, { sort: 'duration', filter: 'all', query: '' })[0].name).toBe('hero reference.mp4');
+    expect(sortAndFilter(rows, { sort: 'name', filter: 'analysed', query: '' })).toHaveLength(2);
+    expect(sortAndFilter(rows, { sort: 'name', filter: 'long', query: '' })).toHaveLength(0);
+    expect(sortAndFilter(rows, { sort: 'name', filter: 'all', query: 'another' }).map((r: any) => r.name)).toEqual(['reference-b.mp4']);
   });
 });
 
@@ -363,9 +450,20 @@ describe('planning, storyboard and CSV (M8, M9, scenarios 1 and 8)', () => {
     const video = plan.created[0];
     state.video = video.id;
     expect(video.seriesId).toBeNull();
+    // “Use this blueprint”: the video is planned from the Insights blueprint.
+    await ok('PATCH', `/videos/${video.id}`, { blueprintId: state.blueprint });
     const job = await settle((await ok('POST', `/videos/${video.id}/directions/generate`, { instruction: '' })).job.id);
     expect(job.status).toBe('completed');
     let v = await ok('GET', `/videos/${video.id}`);
+    expect(v.blueprint.id).toBe(state.blueprint);
+    const beatNames = v.blueprint.result.structure.map((b: any) => b.label);
+    const techniqueNames = v.blueprint.result.techniques.map((t: any) => t.name);
+    for (const d of v.directions) {
+      expect(d.content.usesBeats.length).toBeGreaterThan(0);
+      expect(d.content.usesBeats.every((n: string) => beatNames.includes(n))).toBe(true);
+      // Names the blueprint does not contain are dropped.
+      expect(d.content.usesTechniques.every((n: string) => techniqueNames.includes(n))).toBe(true);
+    }
     expect(v.directions).toHaveLength(2);
     expect(v.directions[0].content.title).not.toBe(v.directions[1].content.title);
     // Generic exploration is labelled as such.
@@ -525,60 +623,149 @@ describe('optional AI production (M10, scenarios 9 and 13)', () => {
   });
 });
 
-describe('discovery and URL acquisition (M3, scenarios 11 and 12)', () => {
-  it('without a metrics source returns labelled search links and claims no popularity', async () => {
-    const started = await ok('POST', `/projects/${state.p4}/discovery`, { instruction: 'reusable bottle demo' });
-    expect((await settle(started.job.id)).status).toBe('completed');
-    const { runs } = await ok('GET', `/projects/${state.p4}/discovery`);
-    expect(runs[0].candidates.every((c: any) => c.kind === 'link' && c.scores.popularity === null)).toBe(true);
-    expect(new Set(runs[0].candidates.map((c: any) => c.platform))).toEqual(new Set(['youtube', 'tiktok', 'instagram']));
-    expect(runs[0].basis.method).toMatch(/nothing here is ranked as popular/);
+describe('discovery and bulk download (M3, scenarios 11 and 12)', () => {
+  const calls: string[][] = [];
+  let failUrl = /fail/;
+  const line = (o: any) => JSON.stringify(o);
+  beforeAll(async () => {
+    const { setYtdlpRunner, setAcquisitionFetch } = await import('../server/acquisition.ts');
+    // A stand-in for yt-dlp that behaves like the real one did in the feasibility runs.
+    setYtdlpRunner(async (args) => {
+      calls.push(args);
+      const url = args[args.length - 1];
+      if (url.includes('youtube.com/results')) {
+        if (url.includes('EgIQCQ')) return [line({ id: 's1', url: 'https://www.youtube.com/shorts/s1', title: 'Cat jumps short', channel: 'Pet Shorts', duration: 20, view_count: 5_000_000, thumbnails: [{ url: 'https://i.ytimg.com/s1.jpg', width: 400 }] }), line({ id: 's2', url: 'https://www.youtube.com/shorts/s2', title: 'Cat grooming short', channel: 'Groomer', duration: 45, view_count: 40_000 })].join('\n');
+        return [
+          line({ id: 'l1', url: 'https://www.youtube.com/watch?v=l1', title: 'How I film my cat', channel: 'Cat Vlogs', duration: 600, view_count: 300_000, description: 'filming tips' }),
+          line({ id: 'l2', url: 'https://www.youtube.com/watch?v=l2', title: 'Off-topic viral prank', channel: 'Pranks', duration: 400, view_count: 90_000_000 }),
+          line({ id: 'l3', url: 'https://www.youtube.com/watch?v=l3', title: 'Cat video editing guide', channel: 'Editors', duration: 900, view_count: 20_000 }),
+        ].join('\n');
+      }
+      if (args.includes('--flat-playlist') && url.includes('tiktok.com/@')) return [line({ id: 't1', url: 'https://www.tiktok.com/@democreator/video/1', title: 'Cat reacts', channel: 'Demo Creator', duration: 15, view_count: 2_000_000, like_count: 300_000, comment_count: 4000, repost_count: 9000, upload_date: '20261101', thumbnails: [{ id: 'cover', url: 'https://p16.tiktokcdn.com/c.jpg' }] })].join('\n');
+      if (url.includes('instagram.com/')) throw new Error('ERROR: [instagram:user] demogram: Unable to extract data');
+      if (args.includes('--dump-single-json')) {
+        if (failUrl.test(url)) throw new Error('ERROR: Unsupported URL: ' + url);
+        return line({ title: `Video at ${url}`, uploader: 'Some Creator', upload_date: '20260102', view_count: 1234, like_count: 56, thumbnail: 'https://img.example/t.jpg', description: 'desc' });
+      }
+      const out = args[args.indexOf('-o') + 1];
+      fs.copyFileSync(refB, out.replace('%(ext)s', 'mp4'));
+      return '';
+    });
+    setAcquisitionFetch((async () => new Response(Buffer.alloc(1024, 7), { status: 200 })) as unknown as typeof fetch);
+    const project = await ok('POST', '/projects', { name: 'Discovery' });
+    state.p5 = project.id;
+  });
+  afterAll(async () => {
+    const { setYtdlpRunner, setAcquisitionFetch } = await import('../server/acquisition.ts');
+    setYtdlpRunner(null);
+    setAcquisitionFetch(null);
   });
 
-  it('with YouTube data ranks by relevance and popularity separately and names missing metrics', async () => {
-    const { setDiscoveryFetch } = await import('../server/discovery.ts');
-    process.env.YOUTUBE_API_KEY = 'test-key';
-    const day = 864e5;
-    const videos = [
-      { id: 'aaa', snippet: { title: 'Bottle demo', channelTitle: 'One', publishedAt: new Date(Date.now() - 10 * day).toISOString() }, statistics: { viewCount: '1000', likeCount: '100', commentCount: '10' } },
-      { id: 'bbb', snippet: { title: 'Bottle review', channelTitle: 'Two', publishedAt: new Date(Date.now() - 10 * day).toISOString() }, statistics: { viewCount: '900000', commentCount: '50' } },
-      { id: 'ccc', snippet: { title: 'Unrelated viral clip', channelTitle: 'Three', publishedAt: new Date(Date.now() - 2 * day).toISOString() }, statistics: { viewCount: '90000000', likeCount: '5000000', commentCount: '9000' } },
-    ];
-    setDiscoveryFetch((async (input: URL | string) => {
-      const url = new URL(String(input));
-      const body = url.pathname.endsWith('/search') ? { items: videos.map((v) => ({ id: { videoId: v.id } })) } : url.searchParams.get('chart') ? { items: [] } : { items: videos };
-      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
-    }) as typeof fetch);
-    const started = await ok('POST', `/projects/${state.p4}/discovery`, { instruction: 'reusable bottle demo', region: 'us', days: 30 });
+  it('finds real videos, splits short- and long-form, and drops irrelevant ones however viral', async () => {
+    const started = await ok('POST', `/projects/${state.p5}/discovery`, { instruction: 'cat video' });
     expect((await settle(started.job.id)).status).toBe('completed');
-    setDiscoveryFetch(null);
-    delete process.env.YOUTUBE_API_KEY;
-    const { runs } = await ok('GET', `/projects/${state.p4}/discovery`);
-    const verified = runs[0].candidates.filter((c: any) => c.kind === 'verified');
-    // The demo judge scores by position (0.9, 0.8, 0.7): all pass the relevance gate here.
-    expect(verified.map((c: any) => c.title)).toContain('Bottle demo');
-    const hidden = verified.find((c: any) => c.title === 'Bottle review');
-    expect(hidden.metrics.likes).toBeNull();
-    expect(hidden.reason).toMatch(/likes hidden/);
-    expect(verified.every((c: any) => c.metrics.shares === null)).toBe(true);
-    expect(runs[0].basis.scope).toMatch(/region US · uploaded in the last 30 days/);
-    expect(runs[0].basis.limits.join(' ')).toMatch(/not comparable with other platforms/);
-    expect(verified.every((c: any) => typeof c.scores.relevance === 'number' && typeof c.scores.popularity === 'number')).toBe(true);
+    const { runs } = await ok('GET', `/projects/${state.p5}/discovery`);
+    const run = runs[0];
+    const titles = run.candidates.map((c: any) => c.title);
+    expect(titles).not.toContain('Off-topic viral prank');
+    expect(run.candidates.every((c: any) => c.kind === 'verified')).toBe(true);
+    expect(run.candidates.filter((c: any) => c.format === 'short').map((c: any) => c.title)).toEqual(expect.arrayContaining(['Cat jumps short', 'Cat reacts']));
+    expect(run.candidates.filter((c: any) => c.format === 'long').map((c: any) => c.title)).toEqual(expect.arrayContaining(['How I film my cat']));
+    const tiktok = run.candidates.find((c: any) => c.platform === 'tiktok');
+    expect(tiktok.metrics).toMatchObject({ views: 2_000_000, likes: 300_000, shares: 9000 });
+    expect(tiktok.meta.via).toMatch(/@democreator \(suggested by the assistant\)/);
+    const outcome = (p: string) => run.basis.platforms.find((o: any) => o.platform === p);
+    expect(outcome('youtube').status).toBe('ok');
+    expect(outcome('tiktok').status).toBe('ok');
+    expect(outcome('instagram').status).toBe('blocked');
+    expect(outcome('instagram').note).toMatch(/requires login/);
+    expect(run.basis.plan.creators.every((c: any) => c.suggested)).toBe(true);
+    expect(run.basis.limits.join(' ')).toMatch(/not comparable/);
+    // Shorts were searched with YouTube's own Shorts filter.
+    expect(calls.some((a) => a.at(-1)!.includes('EgIQCQ'))).toBe(true);
+    state.candidates = run.candidates;
   });
 
-  it('explains unsupported links and a missing downloader instead of faking a download', async () => {
-    const notUrl = await api('POST', `/projects/${state.p4}/acquire`, { url: 'not a link' });
-    expect(notUrl.status).toBe(400);
-    expect((await api('POST', `/projects/${state.p4}/acquire`, { url: 'file:///etc/passwd' })).status).toBe(400);
-    const { tools } = await import('../server/media.ts');
-    if (!tools().ytdlp) {
-      // Any web video page is accepted, not only the three Discovery platforms.
-      const res = await api('POST', `/projects/${state.p4}/acquire`, { url: 'https://vimeo.com/123456' });
-      expect(res.status).toBe(424);
-      expect((res.data as any).recovery).toMatch(/Install/);
-    }
-    // A link-only record is labelled as not acquired and cannot be analysed.
-    const link = await ok('POST', `/projects/${state.p4}/links`, { url: 'https://www.tiktok.com/@someone/video/123' });
+  it('can search only one format, and uses the browser login only when asked', async () => {
+    calls.length = 0;
+    const started = await ok('POST', `/projects/${state.p5}/discovery`, { instruction: 'cat video', formats: ['long'], platforms: ['youtube'], useLogin: true, browser: 'firefox' });
+    await settle(started.job.id);
+    const { runs } = await ok('GET', `/projects/${state.p5}/discovery`);
+    expect(runs[0].candidates.every((c: any) => c.format === 'long' && c.platform === 'youtube')).toBe(true);
+    expect(calls.every((a) => !a.at(-1)!.includes('EgIQCQ'))).toBe(true);
+    // YouTube search itself never needs a login; the cookies flag goes only to account crawls and downloads.
+    expect(calls.some((a) => a.includes('--cookies-from-browser'))).toBe(false);
+  });
+
+  it('ranks by fit first, then popularity within the same platform and format', async () => {
+    const { rank } = await import('../server/discovery.ts');
+    const base = { creator: '', description: '', thumb: '', durationS: 30, likes: null, comments: null, shares: null, uploadDate: null, via: '' };
+    const ranked = rank(
+      [
+        { ...base, platform: 'youtube', url: 'a', title: 'relevant, modest', format: 'short', views: 10_000, relevance: 0.9 },
+        { ...base, platform: 'youtube', url: 'b', title: 'irrelevant, huge', format: 'short', views: 99_000_000, relevance: 0.1 },
+        { ...base, platform: 'youtube', url: 'c', title: 'relevant, popular', format: 'short', views: 5_000_000, relevance: 0.9 },
+        { ...base, platform: 'tiktok', url: 'd', title: 'other platform', format: 'short', views: 50, relevance: 0.9 },
+      ] as any,
+      10,
+    );
+    expect(ranked.map((r) => r.url)).not.toContain('b');
+    expect(ranked.findIndex((r) => r.url === 'c')).toBeLessThan(ranked.findIndex((r) => r.url === 'a'));
+    // A lone TikTok video is not ranked down by YouTube's numbers.
+    expect(ranked.find((r) => r.url === 'd')!.popularity).toBe(0.5);
+  });
+
+  it('downloads many pasted links in sequence, skips duplicates, isolates failures and retries one', async () => {
+    const text = `Look at these:
+https://www.youtube.com/watch?v=AAA&utm_source=share
+and https://www.youtube.com/watch?v=AAA (same video).
+https://www.tiktok.com/@x/video/2?is_from_webapp=1, plus https://example.com/fail-video`;
+    const parsed = await ok('POST', `/projects/${state.p5}/acquire/parse`, { text });
+    expect(parsed.urls).toEqual(['https://www.youtube.com/watch?v=AAA', 'https://www.tiktok.com/@x/video/2', 'https://example.com/fail-video']);
+    expect(parsed.duplicates).toBe(1);
+    const started = await ok('POST', `/projects/${state.p5}/acquire`, { text });
+    expect(started.items).toHaveLength(3);
+    expect((await settle(started.job.id)).status).toBe('partial');
+    const rows = await ok('GET', `/projects/${state.p5}/acquisitions?batch=${started.batchId}`);
+    expect(rows.map((r: any) => r.status)).toEqual(['done', 'done', 'failed']);
+    expect(rows[2].error).toMatch(/not supported/);
+    const lib = await ok('GET', `/projects/${state.p5}/library`);
+    const refs = lib.folders.find((f: any) => f.systemKey === 'references');
+    const got = lib.resources.filter((r: any) => r.origin === 'url');
+    expect(got).toHaveLength(2);
+    expect(got.every((r: any) => r.folderId === refs.id && r.source.creator === 'Some Creator' && r.source.uploadDate === '2026-01-02' && r.source.metrics.views === 1234)).toBe(true);
+    // The platform thumbnail is cached, not stored as a resource.
+    expect(fs.existsSync(path.join(dataDir, 'cache', state.p5, got[0].id, 'thumb.jpg'))).toBe(true);
+    expect(lib.resources.some((r: any) => r.kind === 'image')).toBe(false);
+
+    failUrl = /never/;
+    const retry = await ok('POST', `/acquisitions/${rows[2].id}/retry`, {});
+    expect((await settle(retry.job.id)).status).toBe('completed');
+    expect((await ok('GET', `/projects/${state.p5}/acquisitions?batch=${started.batchId}`))[2].status).toBe('done');
+
+    // A link already in the library is not downloaded again.
+    const again = await ok('POST', `/projects/${state.p5}/acquire`, { text: 'https://www.youtube.com/watch?v=AAA' });
+    expect(again.job).toBeNull();
+    expect(again.items[0]).toMatchObject({ status: 'done', note: 'Already in the library' });
+  });
+
+  it('downloads chosen Discover results through the same pipeline, with the browser login when asked', async () => {
+    calls.length = 0;
+    const pick = state.candidates.find((c: any) => c.platform === 'tiktok');
+    const started = await ok('POST', `/projects/${state.p5}/acquire`, { candidateIds: [pick.id], useLogin: true, browser: 'chrome' });
+    await settle(started.job.id);
+    const { runs } = await ok('GET', `/projects/${state.p5}/discovery`);
+    const after = runs.flatMap((r: any) => r.candidates).find((c: any) => c.id === pick.id);
+    expect(after.status).toBe('acquired');
+    const res = (await ok('GET', `/projects/${state.p5}/library`)).resources.find((r: any) => r.id === after.resourceId);
+    expect(res.origin).toBe('discovery');
+    expect(calls.every((a) => a.includes('--cookies-from-browser') && a[a.indexOf('--cookies-from-browser') + 1] === 'chrome')).toBe(true);
+  });
+
+  it('rejects text without links and keeps link-only records out of analysis', async () => {
+    expect((await api('POST', `/projects/${state.p5}/acquire`, { text: 'no links here' })).status).toBe(400);
+    expect((await api('POST', `/projects/${state.p5}/acquire`, { url: 'file:///etc/passwd' })).status).toBe(400);
+    const link = await ok('POST', `/projects/${state.p5}/links`, { url: 'https://www.tiktok.com/@someone/video/123' });
     expect(link.kind).toBe('link');
     expect(link.source.note).toBe('External link — not acquired');
     expect((await api('PATCH', `/resources/${link.id}`, { selected: true })).status).toBe(409);
@@ -588,6 +775,7 @@ describe('discovery and URL acquisition (M3, scenarios 11 and 12)', () => {
 
 describe('portability (§10, scenario 10)', () => {
   it('exports and imports a project with sources, context, corrections and saved outputs', async () => {
+    await settle((await ok('POST', `/resources/${state.refA}/analyse`, {})).job.id);
     const archive = await download(`/projects/${state.p1}/export`);
     const file = path.join(dataDir, 'export.vaproject.tar');
     fs.writeFileSync(file, archive);
@@ -602,6 +790,8 @@ describe('portability (§10, scenario 10)', () => {
     expect(ref.id).not.toBe(state.refA);
     const review = await ok('GET', `/resources/${ref.id}/review`);
     expect(review.evidence.some((e: any) => e.text === 'Corrected by a human.' && e.originalText)).toBe(true);
+    expect(review.analysis.current.resourceId).toBe(ref.id);
+    expect(review.analysis.evidenceChanged).toBe(false);
     expect((await download(`/resources/${ref.id}/file`)).length).toBe(fs.statSync(refA).size);
     // The original is untouched by changes to the import.
     await ok('PUT', `/projects/${imported.projectId}/brief/product`, { value: 'Changed in the copy' });

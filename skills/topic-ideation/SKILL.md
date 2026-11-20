@@ -8,8 +8,8 @@ description: Propose which videos to make — distinct topics, not ways of execu
 A topic answers "which video?". It is not a creative treatment. Propose distinct
 topics that would each justify a separate video for this project.
 
-Use `input.context` (adopted Brief fields), `input.insights` (from reference analysis,
-possibly empty), `input.series` (shared premise, if the topics belong to a series),
+Use `input.context` (adopted Brief fields), `input.insights` (techniques from the current
+blueprint, possibly empty), `input.series` (shared premise, if the topics belong to a series),
 `input.existing` (titles already planned — do not repeat them) and `input.instruction`.
 
 Rules:

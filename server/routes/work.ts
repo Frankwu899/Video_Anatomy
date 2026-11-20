@@ -2,10 +2,16 @@ import type { Router } from 'express';
 import type { Analysis, Direction, DirectionContent, Draft, Generation, Resource, Series, Shot, Storyboard, StoryboardVersion, Video } from '../../shared/types.ts';
 import { providerName } from '../config.ts';
 import {
-  addDirection, currentAnalysis, directionsOf, generateDirections, generateStoryboard, normaliseShots, projectOf, saveVersion, startAnalysis, storyboardCsv, suggestTopics,
+  addDirection, currentAnalysis, directionsOf, generateDirections, generateStoryboard, normaliseShots, projectOf, saveVersion, storyboardCsv, suggestTopics,
 } from '../creative.ts';
 import { HttpError, must, newId, now, q, touchProject } from '../db.ts';
-import { addLink, candidateOf, capabilities, discoveryRuns, startAcquire, startDiscovery } from '../discovery.ts';
+import { acquisitionsOf, addLink, cacheThumbnail, extractUrls, recentAcquisitions, retryAcquisition, startBatch } from '../acquisition.ts';
+import { candidateOf, capabilities, discoveryRuns, downloadCandidates, startDiscovery } from '../discovery.ts';
+import { blueprintOf, checkReferences, currentBlueprint, mustBlueprint, startBlueprint } from '../insights.ts';
+import { cacheDir } from '../config.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Blueprint, DiscoveryPlatform, VideoFormat } from '../../shared/types.ts';
 import { getResource, purgeItem, resourceCols } from '../library.ts';
 import { tools } from '../media.ts';
 import { eligibleAssets, higgsfieldConfig, startDraft, startGeneration } from '../production.ts';
@@ -22,6 +28,8 @@ function cleanDirection(raw: Partial<DirectionContent>): DirectionContent {
     borrowedMechanism: text(raw.borrowedMechanism),
     constraints: text(raw.constraints),
     assumptions: Array.isArray(raw.assumptions) ? raw.assumptions.map((a) => text(a, 300)).filter(Boolean).slice(0, 8) : [],
+    usesBeats: Array.isArray(raw.usesBeats) ? raw.usesBeats.map((a) => text(a, 60)).filter(Boolean).slice(0, 8) : [],
+    usesTechniques: Array.isArray(raw.usesTechniques) ? raw.usesTechniques.map((a) => text(a, 60)).filter(Boolean).slice(0, 6) : [],
   };
 }
 
@@ -43,8 +51,11 @@ function videoState(id: string) {
   const project = projectOf(video.projectId);
   const versions = q.all<StoryboardVersion>('SELECT * FROM storyboard_versions WHERE video_id = ? ORDER BY version DESC', id);
   const briefChangedAt = (project.brief as { changedAt?: string }).changedAt ?? null;
+  const blueprint = blueprintOf(video.blueprintId);
   return {
     video,
+    blueprint,
+    latestBlueprint: currentBlueprint(video.projectId),
     directions: directionsOf(id),
     versions,
     exports: q.all('SELECT * FROM exports WHERE video_id = ? ORDER BY created_at DESC LIMIT 10', id),
@@ -78,25 +89,35 @@ function productionState(videoId: string) {
 }
 
 export function workRoutes(r: Router) {
-  // ---------- Analysis ----------
+  // ---------- Insights: blueprint ----------
+  const insightsState = (projectId: string) => {
+    projectOf(projectId);
+    const all = q.all<Blueprint>('SELECT * FROM blueprints WHERE project_id = ? ORDER BY created_at DESC LIMIT 20', projectId);
+    // Citations to permanently removed sources are flagged, never re-pointed at another file.
+    const sources = Object.fromEntries(q.all<Resource>(`SELECT ${resourceCols} FROM resources WHERE project_id = ?`, projectId).map((x) => [x.id, { name: x.name, trashed: Boolean(x.trashedAt) }]));
+    return {
+      current: currentBlueprint(projectId),
+      history: all.map(({ id, status, error, createdAt, resourceIds, instruction }) => ({ id, status, error, createdAt, resourceIds, instruction })),
+      sources,
+      legacyAnalysis: Boolean(currentAnalysis(projectId)),
+    };
+  };
+  r.get('/projects/:id/blueprints', (req, res) => res.json(insightsState(req.params.id)));
+  r.get('/blueprints/:id', (req, res) => res.json(mustBlueprint(req.params.id)));
+  r.post('/projects/:id/blueprints/check', (req, res) => {
+    const c = checkReferences(req.params.id, ((req.body as { resourceIds?: string[] }).resourceIds ?? []).map(String));
+    res.json({ count: c.ok.length, needsRecognition: c.needsRecognition.map((x) => ({ id: x.id, name: x.name })), needsAnalysis: c.needsAnalysis.length, formats: c.formats });
+  });
+  // Returns { needsSplit } instead of starting when short- and long-form references are mixed.
+  r.post('/projects/:id/blueprints', (req, res) => {
+    const b = req.body as { resourceIds?: string[]; instruction?: string };
+    const out = startBlueprint(req.params.id, (b.resourceIds ?? []).map(String), text(b.instruction, 600));
+    res.status('needsSplit' in out ? 200 : 202).json(out);
+  });
+  // Earlier analyses stay readable.
   r.get('/projects/:id/analyses', (req, res) => {
     projectOf(req.params.id);
-    const all = q.all<Analysis>('SELECT * FROM analyses WHERE project_id = ? ORDER BY created_at DESC LIMIT 20', req.params.id);
-    // Citations to permanently removed sources are flagged, never re-pointed at another file.
-    const alive = new Map(q.all<Resource>(`SELECT ${resourceCols} FROM resources WHERE project_id = ?`, req.params.id).map((x) => [x.id, x]));
-    res.json({
-      current: currentAnalysis(req.params.id) ?? null,
-      history: all.map(({ id, status, error, createdAt, resourceIds, instruction }) => ({ id, status, error, createdAt, resourceIds, instruction })),
-      sources: Object.fromEntries([...alive.values()].map((x) => [x.id, { name: x.name, trashed: Boolean(x.trashedAt) }])),
-    });
-  });
-
-  r.get('/analyses/:id', (req, res) => res.json(must(q.byId<Analysis>('analyses', req.params.id), 'Analysis')));
-
-  r.post('/projects/:id/analyses', (req, res) => {
-    const { resourceIds, instruction } = req.body as { resourceIds?: string[]; instruction?: string };
-    const ids = resourceIds?.length ? resourceIds : q.all<Resource>(`SELECT ${resourceCols} FROM resources WHERE project_id = ? AND selected = 1 AND trashed_at IS NULL`, req.params.id).map((x) => x.id);
-    res.status(202).json(startAnalysis(req.params.id, ids, text(instruction, 600)));
+    res.json({ current: currentAnalysis(req.params.id) ?? null });
   });
 
   // ---------- Plan: series & videos ----------
@@ -127,7 +148,7 @@ export function workRoutes(r: Router) {
     const seriesId = (req.body as { seriesId?: string | null }).seriesId ?? null;
     if (seriesId) must(q.byId<Series>('series', seriesId), 'Series');
     const created = items.map((item) => {
-      const video = { id: newId('vid'), projectId: project.id, seriesId, title: text(item.title, 160) || 'Untitled video', topic: text(item.topic, 800), approvedDirectionId: null, storyboard: null, storyboardDirty: false, createdAt: now(), updatedAt: now(), trashedAt: null };
+      const video = { id: newId('vid'), projectId: project.id, seriesId, title: text(item.title, 160) || 'Untitled video', topic: text(item.topic, 800), approvedDirectionId: null, blueprintId: (req.body as { blueprintId?: string }).blueprintId ?? null, storyboard: null, storyboardDirty: false, createdAt: now(), updatedAt: now(), trashedAt: null };
       q.insert('videos', video);
       return video;
     });
@@ -137,10 +158,14 @@ export function workRoutes(r: Router) {
 
   r.patch('/videos/:id', (req, res) => {
     const video = videoOf(req.params.id);
-    const { title, topic, seriesId } = req.body as { title?: string; topic?: string; seriesId?: string | null };
+    const { title, topic, seriesId, blueprintId } = req.body as { title?: string; topic?: string; seriesId?: string | null; blueprintId?: string | null };
     if (title !== undefined && !title.trim()) throw new HttpError(400, 'A video needs a title.');
     if (seriesId) must(q.byId<Series>('series', seriesId), 'Series');
-    q.update('videos', video.id, { title: title?.trim(), topic, ...(seriesId !== undefined ? { seriesId } : {}), updatedAt: now() });
+    if (blueprintId) {
+      const bp = mustBlueprint(blueprintId);
+      if (bp.projectId !== video.projectId || bp.status !== 'complete') throw new HttpError(409, 'That blueprint is not finished or belongs to another project.');
+    }
+    q.update('videos', video.id, { title: title?.trim(), topic, ...(seriesId !== undefined ? { seriesId } : {}), ...(blueprintId !== undefined ? { blueprintId } : {}), updatedAt: now() });
     res.json(planState(video.projectId));
   });
 
@@ -311,13 +336,38 @@ export function workRoutes(r: Router) {
   r.get('/discovery/capabilities', (_req, res) => res.json(capabilities()));
   r.get('/projects/:id/discovery', (req, res) => res.json({ runs: discoveryRuns(req.params.id), capabilities: capabilities() }));
   r.post('/projects/:id/discovery', (req, res) => {
-    const b = req.body as { instruction?: string; region?: string; days?: number };
-    res.status(202).json(startDiscovery(req.params.id, { instruction: text(b.instruction, 400), region: text(b.region, 2), days: Number(b.days) || 90 }));
+    const b = req.body as { instruction?: string; formats?: VideoFormat[]; platforms?: DiscoveryPlatform[]; creators?: string; useLogin?: boolean; browser?: string };
+    res.status(202).json(startDiscovery(req.params.id, { instruction: text(b.instruction, 400), formats: b.formats, platforms: b.platforms, creators: text(b.creators, 400), useLogin: Boolean(b.useLogin), browser: b.browser ?? null }));
   });
+  r.get('/candidates/:id/thumb', async (req, res) => {
+    const c = candidateOf(req.params.id);
+    if (!c.thumb) return res.status(204).end();
+    try {
+      const file = await cacheThumbnail(c.thumb, path.join(cacheDir(c.projectId), 'candidates', `${c.id}.img`));
+      res.sendFile(file, { dotfiles: 'allow', maxAge: 86_400_000, headers: { 'Content-Type': 'image/jpeg' } });
+    } catch {
+      res.status(204).end();
+    }
+  });
+
+  // ---------- Bulk download ----------
+  // Accepts { text } (anything pasted), { urls: [] }, { url } or { candidateIds: [] }.
   r.post('/projects/:id/acquire', (req, res) => {
-    const b = req.body as { url?: string; candidateId?: string };
-    const url = b.candidateId ? candidateOf(b.candidateId).url : text(b.url, 600);
-    res.status(202).json({ job: startAcquire(req.params.id, url, b.candidateId) });
+    projectOf(req.params.id);
+    const b = req.body as { text?: string; urls?: string[]; url?: string; candidateIds?: string[]; useLogin?: boolean; browser?: string };
+    const opts = { useLogin: Boolean(b.useLogin), browser: b.browser ?? null };
+    if (b.candidateIds?.length) return res.status(202).json(downloadCandidates(req.params.id, b.candidateIds.map(String), opts));
+    const { urls, duplicates } = extractUrls([b.text ?? '', ...(b.urls ?? []), b.url ?? ''].join('\n'));
+    res.status(202).json({ ...startBatch(req.params.id, urls, opts), duplicates });
+  });
+  r.post('/projects/:id/acquire/parse', (req, res) => res.json(extractUrls(String((req.body as { text?: string }).text ?? ''))));
+  r.get('/projects/:id/acquisitions', (req, res) => {
+    projectOf(req.params.id);
+    res.json(req.query.batch ? acquisitionsOf(String(req.query.batch)) : recentAcquisitions(req.params.id));
+  });
+  r.post('/acquisitions/:id/retry', (req, res) => {
+    const b = req.body as { useLogin?: boolean; browser?: string };
+    res.status(202).json({ job: retryAcquisition(req.params.id, { useLogin: b.useLogin, browser: b.browser ?? undefined }) });
   });
   r.post('/projects/:id/links', (req, res) => res.status(201).json(addLink(req.params.id, text((req.body as { url?: string }).url, 600))));
 }

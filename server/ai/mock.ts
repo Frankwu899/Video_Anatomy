@@ -52,8 +52,6 @@ export async function mockJson(skill: SkillName, input: unknown, signal?: AbortS
           screenText: n % 3 === 0 ? `${TAG} CAPTION ${f.index + 1}` : '',
         })),
       };
-    case 'reference-analysis':
-      return analysis(i);
     case 'topic-ideation':
       return {
         topics: Array.from({ length: Math.min(Number(i.count) || 3, 6) }, (_, n) => ({
@@ -69,18 +67,76 @@ export async function mockJson(skill: SkillName, input: unknown, signal?: AbortS
     case 'editing-agent':
       return i.current && i.instruction ? reviseEdit(i as PlanInput) : planEdit(i as PlanInput);
     case 'discovery-scout':
-      if (i.mode === 'queries') {
+      if (i.mode === 'plan' || i.mode === 'queries') {
         const base = String(i.instruction || i.context?.product || 'product video').split(/\s+/).slice(0, 4).join(' ');
-        return { queries: [`${base} ad`, `${base} review`, `${base} how to`], category: 'Howto & Style' };
+        return {
+          queries: [`${base}`, `${base} tutorial`, `best ${base}`],
+          hashtags: [base.replace(/\s+/g, '').toLowerCase().slice(0, 30)],
+          creators: [
+            { platform: 'youtube', handle: '', name: 'Demo Channel', why: `${TAG} known for ${base}` },
+            { platform: 'tiktok', handle: 'democreator', name: 'Demo Creator', why: `${TAG} short-form ${base}` },
+            { platform: 'instagram', handle: 'demogram', name: 'Demo Gram', why: `${TAG} reels` },
+          ],
+        };
       }
       return {
-        judgements: (i.candidates as Any[]).map((c, n) => ({
+        judgements: (i.candidates as Any[]).map((c) => ({
           id: c.id,
-          relevance: Math.max(0.2, 0.9 - n * 0.1),
-          reason: `${TAG} Title suggests a format relevant to the task.`,
+          // Deterministic: titles containing "off-topic" are judged irrelevant.
+          relevance: /off-topic/i.test(String(c.title)) ? 0.1 : 0.8,
+          reason: `${TAG} Shows a format relevant to the task.`,
         })),
       };
+    case 'video-analysis':
+      return videoAnalysis(i);
+    case 'blueprint-synthesis':
+      return blueprint(i);
   }
+}
+
+function videoAnalysis(i: Any) {
+  const d = Number(i.durationS) || 20;
+  const ev = (i.evidence as Any[]) ?? [];
+  const at = (f: number) => ev[Math.min(ev.length - 1, Math.floor(ev.length * f))] ?? { t: d * f, text: '' };
+  const cuts = [0, d * 0.15, d * 0.5, d * 0.85, d];
+  return {
+    format: i.format ?? (d <= 90 ? 'short' : 'long'),
+    structure: ['Hook', 'Setup', 'Demonstration', 'Close'].map((label, n) => ({ label, role: `${TAG} ${label.toLowerCase()} beat`, startS: cuts[n], endS: cuts[n + 1] })),
+    techniques: [
+      { name: 'Result first', whatItDoes: `${TAG} Shows the outcome before explaining it.`, startS: at(0).t, quote: at(0).text },
+      { name: 'One clear proof', whatItDoes: `${TAG} Stays on a single demonstration.`, startS: at(0.5).t, quote: at(0.5).text },
+    ],
+    hook: `${TAG} Opens on the result.`,
+    cta: ev.length ? `${TAG} Ends with a direct prompt.` : 'none',
+    limits: ev.length ? [] : ['No recognised evidence'],
+  };
+}
+
+function blueprint(i: Any) {
+  const refs = (i.references as Any[]) ?? [];
+  const setType = refs.length === 1 ? 'single' : i.hint?.sameCreator ? 'series' : 'mixed';
+  const cite = (r: Any, n: number) => {
+    const t = r.analysis?.techniques?.[n] ?? r.analysis?.techniques?.[0];
+    return t ? [{ ref: r.key, startS: t.startS, quote: t.quote }] : [];
+  };
+  return {
+    setType,
+    format: refs[0]?.format ?? 'short',
+    summary: `${TAG} ${setType === 'single' ? 'One reference' : `${refs.length} references`} that lead with the result and prove it once.`,
+    structure: [
+      { label: 'Hook', purpose: 'Earn the first seconds', share: 15, guidance: `${TAG} Open on the result.`, citations: refs.flatMap((r) => cite(r, 0)) },
+      { label: 'Proof', purpose: 'Show it working', share: 60, guidance: `${TAG} One continuous demonstration.`, citations: refs.slice(0, 1).flatMap((r) => cite(r, 1)) },
+      { label: 'Close', purpose: 'Land the next step', share: 25, guidance: `${TAG} End on the call to action.`, citations: [] },
+    ],
+    techniques: [
+      { name: 'Result first', howToUse: `${TAG} Show your outcome in the first shot.`, why: 'Makes the stake clear at once.', citations: refs.flatMap((r) => cite(r, 0)) },
+      { name: 'One clear proof', howToUse: `${TAG} Pick one demonstration you can film cleanly.`, why: 'Keeps a short video memorable.', citations: refs.slice(0, 1).flatMap((r) => cite(r, 1)) },
+      { name: 'Text carries the claim', howToUse: `${TAG} Put the headline on screen.`, why: 'Works with sound off.', citations: [] },
+    ],
+    avoid: [`${TAG} Listing several features.`],
+    options: setType === 'mixed' ? [`${TAG} Open on the result (A) or on the problem (B).`] : [],
+    limits: '',
+  };
 }
 
 function intake(i: Any) {
@@ -122,48 +178,6 @@ function intake(i: Any) {
   };
 }
 
-function analysis(i: Any) {
-  const refs = (i.references as Any[]) ?? [];
-  const roles = [
-    ['Hook', 'Earns the first seconds of attention'],
-    ['Setup', 'Frames the situation the viewer recognises'],
-    ['Demonstration', 'Shows the idea working rather than describing it'],
-    ['Close', 'Lands the message and the next step'],
-  ];
-  const references = refs.map((r) => {
-    const d = Number(r.durationS) || 20;
-    const cuts = [0, d * 0.15, d * 0.45, d * 0.85, d];
-    return {
-      resourceId: r.resourceId,
-      likelyGoal: `${TAG} Likely consideration: the video spends most of its time demonstrating.`,
-      coreMessage: `${TAG} The product visibly does what it promises.`,
-      audience: 'Not evident from the source — likely people already comparing options.',
-      hook: `${TAG} Opens on the outcome before any explanation.`,
-      cta: (r.evidence as Any[]).length ? `${TAG} Closing line directs the viewer to act.` : 'Not evident from the source',
-      beats: roles.map(([label, role], n) => ({ label, role, description: `${TAG} ${label} section of “${r.name}”.`, startS: cuts[n], endS: cuts[n + 1] })),
-    };
-  });
-  const cite = (r: Any, idx: number) => {
-    const ev = (r.evidence as Any[])[Math.min(idx, Math.max(0, (r.evidence as Any[]).length - 1))];
-    return ev ? [{ resourceId: r.resourceId, startS: ev.t, endS: ev.end ?? null, quote: ev.text }] : [];
-  };
-  const first = refs[0];
-  const insights = first
-    ? [
-        { title: 'Outcome before explanation', technique: 'Shows the end result in the first seconds.', function: 'Makes the stake clear before attention drifts.', example: `${TAG} The first moment of “${first.name}” presents the result directly.`, adaptation: 'Open on a recognisable result your own product can actually show.', basis: 'observed', citations: cite(first, 0) },
-        { title: 'One demonstration, no list', technique: 'Commits to a single proof instead of several features.', function: 'Keeps the message memorable in a short format.', example: `${TAG} The middle section stays on one action.`, adaptation: 'Pick the one demonstration you can film cleanly and cut the rest.', basis: 'interpretation', citations: cite(first, 2) },
-        { title: 'Text carries the claim', technique: 'On-screen text states the point while visuals show it.', function: 'Works with sound off.', example: `${TAG} A caption appears alongside the action.`, adaptation: 'Write on-screen text as the headline, not a transcript of the voice-over.', basis: 'observed', citations: cite(refs[refs.length - 1], 4) },
-      ]
-    : [];
-  return {
-    headline: `${TAG} ${refs.length > 1 ? 'These references' : 'This reference'} lead with a visible result and prove it with one demonstration.`,
-    references,
-    insights,
-    comparison: refs.length > 1 ? { shared: [`${TAG} Both open on the outcome.`], differences: [`${TAG} Pacing differs between the sources.`], whenToUse: 'Use the faster structure when the proof is instantly visible.' } : null,
-    limitations: ['Demo mode: this analysis is synthetic and only illustrates the workflow.'],
-  };
-}
-
 function directions(i: Any) {
   const product = i.context?.product || '[your product]';
   const generic = !i.context || !Object.keys(i.context).length;
@@ -172,11 +186,14 @@ function directions(i: Any) {
     const cur = i.current as Any;
     return { directions: [{ ...cur, premise: `${cur.premise} ${TAG} Refined: ${String(i.instruction ?? '').slice(0, 120)}`.trim() }] };
   }
-  const borrowed = i.insights?.[0]?.title ? `Borrows “${i.insights[0].title}”, moved to your own setting.` : 'None — original approach';
+  const bp = i.blueprint as Any | null;
+  const beats = (bp?.structure ?? []).map((b: Any) => b.label);
+  const techs = (bp?.techniques ?? []).map((t: Any) => t.name);
+  const borrowed = techs[0] ? `Uses “${techs[0]}” from the blueprint, moved to your own setting.` : 'None — original approach';
   return {
     directions: [
-      { title: `${TAG} Show, then tell`, premise: `Open on ${product} already working; explain only after the viewer has seen it.`, opening: 'A single uninterrupted close-up of the result.', execution: 'Pull back to reveal the setup, add one line of voice-over, end on the product and the call to action.', borrowedMechanism: borrowed, constraints: 'Needs one clean, repeatable demonstration.', assumptions },
-      { title: `${TAG} The sceptic's test`, premise: `A doubtful user sets a test for ${product} and we watch it pass in real time.`, opening: 'A person states the doubt straight to camera.', execution: 'The test runs without cuts, the reaction is the payoff, the call to action follows.', borrowedMechanism: i.insights?.[1]?.title ? `Borrows “${i.insights[1].title}” as a single continuous test.` : 'None — original approach', constraints: 'Needs on-camera talent and a test that is honest to film.', assumptions },
+      { title: `${TAG} Show, then tell`, premise: `Open on ${product} already working; explain only after the viewer has seen it.`, opening: 'A single uninterrupted close-up of the result.', execution: 'Pull back to reveal the setup, add one line of voice-over, end on the product and the call to action.', borrowedMechanism: borrowed, constraints: 'Needs one clean, repeatable demonstration.', assumptions, usesBeats: beats, usesTechniques: techs.slice(0, 2) },
+      { title: `${TAG} The sceptic's test`, premise: `A doubtful user sets a test for ${product} and we watch it pass in real time.`, opening: 'A person states the doubt straight to camera.', execution: 'The test runs without cuts, the reaction is the payoff, the call to action follows.', borrowedMechanism: techs[1] ? `Uses “${techs[1]}” as a single continuous test.` : 'None — original approach', constraints: 'Needs on-camera talent and a test that is honest to film.', assumptions, usesBeats: beats.slice(0, 2), usesTechniques: techs.slice(1, 3).concat(['Not in blueprint']) },
     ].slice(0, Number(i.count) || 2),
   };
 }

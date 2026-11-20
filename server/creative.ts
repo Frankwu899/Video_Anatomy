@@ -7,7 +7,7 @@ import { ProposalOut } from './ai/schemas.ts';
 import { HttpError, must, newId, now, q, touchProject } from './db.ts';
 import { plainError, startJob, stopJobsFor, type JobContext } from './jobs.ts';
 import { getResource, resourceCols } from './library.ts';
-import { coverage, evidenceOf } from './recognition.ts';
+import { blueprintForPlan, blueprintOf, currentBlueprint } from './insights.ts';
 
 /** Reasoning steps: intake, analysis, topics, directions, storyboard. Each is one skill call. */
 
@@ -119,92 +119,16 @@ export function setBriefField(project: Project, field: string, value: string, so
   return brief;
 }
 
-// ---------- Analysis ----------
+// ---------- Earlier analyses (v0.1) ----------
 
-export function startAnalysis(projectId: string, resourceIds: string[], instruction: string): { job: Job; analysis: Analysis } {
-  requireProvider();
-  const project = projectOf(projectId);
-  const resources = resourceIds.map((id) => getResource(id)).filter((r) => r.projectId === projectId && !r.trashedAt);
-  if (!resources.length) throw new HttpError(400, 'Select at least one reference to analyse.', 'In the Library, mark sources as “Selected for analysis”.');
-  const withEvidence = resources.filter((r) => evidenceOf(r.id).length > 0);
-  const skipped = resources.filter((r) => !withEvidence.includes(r));
-  if (!withEvidence.length) throw new HttpError(409, 'None of the selected references has recognition results yet.', 'Open the reference in Review and run recognition first.');
-
-  const analysis: Analysis = { id: newId('anl'), projectId, resourceIds: withEvidence.map((r) => r.id), instruction, status: 'processing', error: null, result: null, createdAt: now() };
-  q.insert('analyses', analysis);
-
-  const job = startJob(
-    { projectId, type: 'analysis', targetId: analysis.id, label: `Analysing ${withEvidence.length} reference${withEvidence.length === 1 ? '' : 's'}` },
-    async (ctx) => {
-      ctx.progress(0.1, 'Reading the evidence');
-      const references = withEvidence.map((r) => {
-        const cov = coverage(r);
-        const evidence = evidenceOf(r.id);
-        // Keep very long sources within a sane request size by thinning evenly.
-        const cap = 420;
-        const step = Math.max(1, Math.ceil(evidence.length / cap));
-        return {
-          resourceId: r.id,
-          name: r.name,
-          durationS: r.duration,
-          coverage: { speech: cov.speech.state, visual: cov.visual.state, note: [cov.speech.note, cov.speech.missing.length ? `${cov.speech.missing.length} audio section(s) not transcribed` : ''].filter(Boolean).join(' ') },
-          evidence: evidence.filter((_, i) => i % step === 0).map((e) => ({ t: Math.round(e.startS * 10) / 10, end: e.endS == null ? null : Math.round(e.endS * 10) / 10, track: e.track, text: e.text.slice(0, 400) })),
-        };
-      });
-      const out = await callSkill('reference-analysis', { references, context: contextOf(project), instruction }, { signal: ctx.signal, onUsage: track(ctx) });
-      ctx.check();
-      const byId = new Map(withEvidence.map((r) => [r.id, r]));
-      const clamp = (r: Resource, t: number) => Math.max(0, Math.min(r.duration ?? t, t));
-      const result: AnalysisResult = {
-        headline: out.headline,
-        references: out.references
-          .filter((ref) => byId.has(ref.resourceId))
-          .map((ref) => {
-            const r = byId.get(ref.resourceId)!;
-            return {
-              ...ref,
-              resourceName: r.name,
-              beats: ref.beats
-                .map((b, n) => ({ ...b, id: `B${n + 1}`, startS: clamp(r, b.startS), endS: clamp(r, Math.max(b.endS, b.startS)) }))
-                .sort((a, b) => a.startS - b.startS),
-            };
-          }),
-        insights: out.insights.slice(0, 6).map((ins, n) => ({
-          ...ins,
-          id: `I${n + 1}`,
-          citations: ins.citations
-            .filter((c) => byId.has(c.resourceId))
-            .map((c) => {
-              const r = byId.get(c.resourceId)!;
-              const startS = clamp(r, c.startS);
-              const endS = c.endS == null ? null : clamp(r, c.endS);
-              const near = evidenceOf(r.id).some((e) => e.startS <= (endS ?? startS) + 2 && (e.endS ?? e.startS) >= startS - 2);
-              return { resourceId: r.id, resourceName: r.name, startS, endS, quote: c.quote.slice(0, 300), supported: near };
-            }),
-        })),
-        comparison: withEvidence.length > 1 ? out.comparison : null,
-        limitations: [...out.limitations, ...skipped.map((r) => `“${r.name}” was left out because it has no recognition results yet.`)],
-      };
-      if (!result.references.length && !result.insights.length) throw new Error('The analysis came back empty. Nothing was saved; you can retry.');
-      q.update('analyses', analysis.id, { status: 'complete', result });
-      touchProject(projectId);
-    },
-    {
-      // A failed or stopped run never replaces the previous useful analysis: it is a separate row.
-      onSettled: (status, error) => {
-        if (status !== 'completed') q.update('analyses', analysis.id, { status: status === 'stopped' ? 'stopped' : 'failed', error });
-      },
-    },
-  );
-  return { job, analysis };
-}
-
+/** Analyses made before blueprints existed. Read-only; kept so old projects open unchanged. */
 export function currentAnalysis(projectId: string) {
   return q.get<Analysis>(`SELECT * FROM analyses WHERE project_id = ? AND status = 'complete' ORDER BY created_at DESC LIMIT 1`, projectId);
 }
 
+/** Techniques from the project's latest blueprint, for topic ideas. */
 function insightsFor(projectId: string) {
-  return (currentAnalysis(projectId)?.result?.insights ?? []).map((i) => ({ id: i.id, title: i.title, technique: i.technique, function: i.function, adaptation: i.adaptation }));
+  return (currentBlueprint(projectId)?.result?.techniques ?? []).map((t) => ({ title: t.name, technique: t.howToUse, function: t.why }));
 }
 
 // ---------- Topics ----------
@@ -251,13 +175,21 @@ export function generateDirections(videoId: string, instruction: string, refineI
   const project = projectOf(video.projectId);
   const current = refineId ? must(q.byId<Direction>('directions', refineId), 'Direction') : null;
   return startJob({ projectId: project.id, type: 'directions', targetId: videoId, label: current ? 'Refining direction' : 'Developing directions' }, async (ctx) => {
+    const blueprint = blueprintForPlan(blueprintOf(video.blueprintId));
     const out = await callSkill(
       'creative-direction',
-      { video: { title: video.title, topic: video.topic }, context: contextOf(project), insights: insightsFor(project.id), instruction, mode: current ? 'refine' : 'generate', count: 2, current: current?.content ?? null },
+      { video: { title: video.title, topic: video.topic }, context: contextOf(project), blueprint, instruction, mode: current ? 'refine' : 'generate', count: 2, current: current?.content ?? null },
       { signal: ctx.signal, onUsage: track(ctx) },
     );
     ctx.check();
-    const usable = out.directions.filter((d) => d.title && d.premise).slice(0, current ? 1 : 2);
+    // Only names that exist in the blueprint are kept, spelled as the blueprint spells them.
+    const pick = (names: string[], from: string[]) => [...new Set(names.map((n) => from.find((f) => f.toLowerCase() === n.trim().toLowerCase())).filter((n): n is string => Boolean(n)))];
+    const beatNames = blueprint?.structure.map((b) => b.label) ?? [];
+    const techniqueNames = blueprint?.techniques.map((t) => t.name) ?? [];
+    const usable = out.directions
+      .filter((d) => d.title && d.premise)
+      .slice(0, current ? 1 : 2)
+      .map(({ usesBeats, usesTechniques, ...d }) => ({ ...d, usesBeats: pick(usesBeats, beatNames), usesTechniques: pick(usesTechniques, techniqueNames) }));
     if (!usable.length) throw new Error('No usable direction came back. Nothing was saved; you can retry.');
     const ids = usable.map((content) => addDirection(video, content, 'ai', current?.lineageId).id);
     ctx.setMeta({ directionIds: ids });

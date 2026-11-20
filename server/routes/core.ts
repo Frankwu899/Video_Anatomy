@@ -14,6 +14,8 @@ import {
 import { clearProjectCache, playbackProxy, resourcePath, thumbnail, tools } from '../media.ts';
 import { createFromContext, duplicateProject, exportProject, importProject, uniqueProjectName } from '../portability.ts';
 import { coverage, estimate, evidenceOf, startRecognition } from '../recognition.ts';
+import { analysisState, startVideoAnalysis } from '../insights.ts';
+import { resourceFormat } from '../../shared/types.ts';
 import { higgsfieldConfig } from '../production.ts';
 
 export const upload = multer({ dest: paths.tmp, limits: { fileSize: limits.maxUploadMb * 1024 * 1024 } });
@@ -373,8 +375,23 @@ export function coreRoutes(r: Router) {
   // ---------- Recognition & evidence ----------
   const reviewState = (id: string) => {
     const x = getResource(id);
-    return { resource: x, coverage: coverage(x), evidence: evidenceOf(id), estimate: x.kind === 'video' || x.kind === 'audio' ? estimate(x) : null };
+    return { resource: x, coverage: coverage(x), evidence: evidenceOf(id), estimate: x.kind === 'video' || x.kind === 'audio' ? estimate(x) : null, analysis: analysisState(id), format: resourceFormat(x) };
   };
+
+  // Review's file browser: references only (not generated clips or drafts), with status at a glance.
+  r.get('/projects/:id/review-list', (req, res) => {
+    projectOf(String(req.params.id));
+    const rows = q
+      .all<Resource>(`SELECT ${resourceCols} FROM resources WHERE project_id = ? AND trashed_at IS NULL AND kind IN ('video','audio') AND origin NOT IN ('draft','generated') ORDER BY created_at DESC`, req.params.id)
+      .map((x) => {
+        const a = analysisState(x.id);
+        return { ...x, coverage: coverage(x), format: resourceFormat(x), analysis: a.current ? (a.evidenceChanged ? 'stale' : 'current') : a.last?.status === 'processing' ? 'processing' : 'none' };
+      });
+    res.json(rows);
+  });
+
+  // Per-video analysis, on request only. recognizeFirst: recognise, then analyse.
+  r.post('/resources/:id/analyse', (req, res) => res.status(202).json({ job: startVideoAnalysis(req.params.id, { recognizeFirst: Boolean((req.body as { recognizeFirst?: boolean }).recognizeFirst) }) }));
 
   r.get('/resources/:id/review', (req, res) => res.json(reviewState(req.params.id)));
 
