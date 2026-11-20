@@ -34,6 +34,10 @@ npm run dev
 - Higgsfield: only plan credits are confirmed; API access is unknown. Generation testing is deferred.
 - Every zip for teammates must contain a readme, a setup/environment check that installs what is missing, and the software.
 
+## Next piece of work
+
+The agreed coding prompt for v0.2.0 (Discover, Review, Insights rework) is `docs/prompts/2026-11-20-discover-review-insights.md`.
+
 ## Open items, most useful first
 
 1. **Confirm the Mac zip opens the app on a real Mac.** 0.1.0 could not be opened by double-click. With 0.1.1 the owner ran both scripts but no browser appeared; the cause is unknown because the Mac was not connected to the session. The real cause turned out to be a bash 3.2 bug in Setup (`tool?: unbound variable`), fixed in 0.1.3. 0.1.2+ also shows a READY line with the address and writes `~/Library/Application Support/Video Anatomy/last-start.log` — ask for that log if it still fails.
