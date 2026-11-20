@@ -120,6 +120,10 @@ export interface SourceInfo {
   platform?: string;
   creator?: string;
   title?: string;
+  description?: string;
+  /** YYYY-MM-DD when the platform provided it. */
+  uploadDate?: string;
+  thumbnailUrl?: string;
   retrievedAt?: string;
   metrics?: Record<string, number | null>;
   note?: string;
@@ -299,6 +303,9 @@ export interface DirectionContent {
   constraints: string;
   /** Things the direction assumes because the Brief does not say. */
   assumptions: string[];
+  /** Blueprint beats and techniques this direction uses, by name. */
+  usesBeats?: string[];
+  usesTechniques?: string[];
 }
 
 export interface Direction {
@@ -365,6 +372,8 @@ export interface Video {
   title: string;
   topic: string;
   approvedDirectionId: ID | null;
+  /** The Insights blueprint this video is planned from, if any. */
+  blueprintId: ID | null;
   storyboard: Storyboard | null;
   /** Working copy differs from the latest saved version. */
   storyboardDirty: boolean;
@@ -428,10 +437,14 @@ export interface Draft {
 
 // ---------- Discovery ----------
 
+/** short = vertical or 90 s and under. Their structures differ, so they are never mixed. */
+export type VideoFormat = 'short' | 'long';
+export type DiscoveryPlatform = 'youtube' | 'tiktok' | 'instagram';
+
 export interface Candidate {
   id: ID;
   runId: ID;
-  platform: 'youtube' | 'tiktok' | 'instagram' | 'other';
+  platform: DiscoveryPlatform | 'other';
   url: string;
   title: string;
   creator: string;
@@ -440,20 +453,109 @@ export interface Candidate {
   retrievedAt: string;
   reason: string;
   scores: { relevance: number | null; popularity: number | null };
-  /** verified = metrics came from the platform API; link = an external search link only. */
+  /** verified = a real video with platform metrics; link = an old-style search link (v0.1 runs only). */
   kind: 'verified' | 'link';
   status: 'candidate' | 'acquiring' | 'acquired' | 'failed';
   resourceId: ID | null;
+  format: VideoFormat | null;
+  meta: { description?: string; durationS?: number | null; uploadDate?: string | null; via?: string };
+}
+
+export interface PlatformOutcome {
+  platform: DiscoveryPlatform;
+  status: 'ok' | 'no_results' | 'blocked' | 'not_requested';
+  found: number;
+  note: string;
+}
+
+export interface DiscoveryPlan {
+  queries: string[];
+  hashtags: string[];
+  /** Creators known for this genre. `suggested` = the assistant's suggestion, not a verified ranking. */
+  creators: { platform: DiscoveryPlatform; handle: string; name: string; why: string; suggested: boolean }[];
 }
 
 export interface DiscoveryRun {
   id: ID;
   projectId: ID;
   instruction: string;
-  basis: { method: string; scope: string; limits: string[]; queries: string[] };
+  basis: { method: string; scope: string; limits: string[]; queries: string[]; plan?: DiscoveryPlan; platforms?: PlatformOutcome[]; formats?: VideoFormat[] };
   status: 'processing' | 'complete' | 'failed' | 'stopped' | 'interrupted';
   createdAt: string;
   candidates?: Candidate[];
+}
+
+/** One URL in a bulk download. */
+export interface Acquisition {
+  id: ID;
+  projectId: ID;
+  batchId: ID;
+  url: string;
+  platform: string;
+  status: 'queued' | 'downloading' | 'done' | 'failed' | 'stopped';
+  error: string | null;
+  note: string | null;
+  title: string;
+  resourceId: ID | null;
+  candidateId: ID | null;
+  useLogin: boolean;
+  browser: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------- Per-video analysis & blueprint ----------
+
+export interface VideoAnalysisResult {
+  format: VideoFormat;
+  structure: { label: string; role: string; startS: number; endS: number }[];
+  techniques: { name: string; whatItDoes: string; startS: number; quote: string; supported: boolean }[];
+  hook: string;
+  cta: string;
+  limits: string[];
+}
+
+export interface VideoAnalysis {
+  id: ID;
+  projectId: ID;
+  resourceId: ID;
+  version: number;
+  status: 'processing' | 'complete' | 'failed' | 'stopped' | 'interrupted';
+  error: string | null;
+  result: VideoAnalysisResult | null;
+  evidenceFingerprint: string;
+  createdAt: string;
+}
+
+export interface BlueprintCitation {
+  ref: string;
+  resourceId: ID;
+  startS: number;
+  quote: string;
+  supported: boolean;
+}
+
+export interface BlueprintResult {
+  setType: 'single' | 'series' | 'mixed';
+  format: VideoFormat;
+  summary: string;
+  refs: { key: string; resourceId: ID; name: string; creator: string }[];
+  structure: { label: string; purpose: string; share: number | null; seconds: number | null; guidance: string; citations: BlueprintCitation[] }[];
+  techniques: { name: string; howToUse: string; why: string; citations: BlueprintCitation[] }[];
+  avoid: string[];
+  options: string[];
+  limits: string;
+}
+
+export interface Blueprint {
+  id: ID;
+  projectId: ID;
+  resourceIds: ID[];
+  instruction: string;
+  status: 'processing' | 'complete' | 'failed' | 'stopped' | 'interrupted';
+  error: string | null;
+  result: BlueprintResult | null;
+  createdAt: string;
 }
 
 // ---------- Jobs & system ----------
@@ -499,3 +601,14 @@ export const fmtTime = (s: number | null | undefined): string => {
   const sec = Math.floor(t % 60);
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
+
+/** short = vertical or 90 s and under. The one rule used everywhere. */
+export function formatOf(platform: string | undefined, url: string | undefined, durationS: number | null | undefined, width?: number | null, height?: number | null): VideoFormat | null {
+  if (platform === 'tiktok' || /\/shorts\/|\/reels?\//.test(url ?? '')) return 'short';
+  if (width && height) return height > width ? 'short' : durationS != null && durationS <= 90 ? 'short' : 'long';
+  if (durationS != null && Number.isFinite(durationS)) return durationS <= 90 ? 'short' : 'long';
+  return null;
+}
+
+export const resourceFormat = (r: Pick<Resource, 'source' | 'duration' | 'width' | 'height'>) => formatOf(r.source.platform, r.source.url, r.duration, r.width, r.height);
+

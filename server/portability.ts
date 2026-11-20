@@ -37,6 +37,9 @@ const IN_FLIGHT: Record<string, [string, string][]> = {
   drafts: [['processing', 'interrupted']],
   discovery_runs: [['processing', 'interrupted']],
   candidates: [['acquiring', 'candidate']],
+  acquisitions: [['queued', 'stopped'], ['downloading', 'stopped']],
+  video_analyses: [['processing', 'interrupted']],
+  blueprints: [['processing', 'interrupted']],
 };
 
 /** Insert a snapshot as a brand-new project. Every id is remapped so copies stay independent. */

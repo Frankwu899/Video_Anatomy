@@ -132,6 +132,9 @@ export function markInterrupted() {
   q.run(`UPDATE drafts SET status = 'interrupted' WHERE status = 'processing'`);
   q.run(`UPDATE discovery_runs SET status = 'interrupted' WHERE status = 'processing'`);
   q.run(`UPDATE candidates SET status = 'candidate' WHERE status = 'acquiring'`);
+  q.run(`UPDATE acquisitions SET status = 'stopped', note = 'Interrupted when the app closed', updated_at = ? WHERE status IN ('queued','downloading')`, t);
+  q.run(`UPDATE video_analyses SET status = 'interrupted' WHERE status = 'processing'`);
+  q.run(`UPDATE blueprints SET status = 'interrupted' WHERE status = 'processing'`);
 }
 
 /** Plain-language error text. Never includes credentials or request bodies. */

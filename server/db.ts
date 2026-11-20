@@ -8,7 +8,7 @@ import { ensureDirs, paths } from './config.ts';
  */
 
 const nano = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 16);
-export const ID_PREFIXES = ['prj', 'msg', 'prp', 'fld', 'res', 'tsk', 'evd', 'anl', 'ser', 'vid', 'dir', 'lin', 'sbv', 'exp', 'gen', 'drf', 'job', 'run', 'cnd', 'bat'] as const;
+export const ID_PREFIXES = ['prj', 'msg', 'prp', 'fld', 'res', 'tsk', 'evd', 'anl', 'ser', 'vid', 'dir', 'lin', 'sbv', 'exp', 'gen', 'drf', 'job', 'run', 'cnd', 'bat', 'acq', 'van', 'bpt'] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 export const newId = (prefix: IdPrefix) => `${prefix}_${nano()}`;
 /** Matches any app id; used to remap ids on import/duplicate. */
@@ -34,7 +34,12 @@ CREATE TABLE IF NOT EXISTS drafts (id TEXT PRIMARY KEY, project_id TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, project_id TEXT, type TEXT NOT NULL, target_id TEXT, label TEXT NOT NULL, status TEXT NOT NULL, progress REAL NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT '', error TEXT, meta_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS discovery_runs (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, instruction TEXT NOT NULL, basis_json TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS candidates (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, project_id TEXT NOT NULL, platform TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', creator TEXT NOT NULL DEFAULT '', thumb TEXT NOT NULL DEFAULT '', metrics_json TEXT NOT NULL DEFAULT '{}', retrieved_at TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', scores_json TEXT NOT NULL DEFAULT '{}', kind TEXT NOT NULL DEFAULT 'link', status TEXT NOT NULL DEFAULT 'candidate', resource_id TEXT);
+CREATE TABLE IF NOT EXISTS acquisitions (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, batch_id TEXT NOT NULL, url TEXT NOT NULL, platform TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, error TEXT, note TEXT, title TEXT NOT NULL DEFAULT '', resource_id TEXT, candidate_id TEXT, use_login INTEGER NOT NULL DEFAULT 0, browser TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS video_analyses (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, resource_id TEXT NOT NULL, version INTEGER NOT NULL, status TEXT NOT NULL, error TEXT, result_json TEXT, evidence_fingerprint TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS blueprints (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, resource_ids_json TEXT NOT NULL, instruction TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, error TEXT, result_json TEXT, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_resources_project ON resources(project_id);
+CREATE INDEX IF NOT EXISTS idx_acq_batch ON acquisitions(batch_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_van_resource ON video_analyses(resource_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_evidence_resource ON evidence(resource_id, start_s);
 CREATE INDEX IF NOT EXISTS idx_tasks_resource ON rec_tasks(resource_id);
 CREATE INDEX IF NOT EXISTS idx_messages_project ON messages(project_id, created_at);
@@ -45,9 +50,17 @@ CREATE INDEX IF NOT EXISTS idx_jobs_project ON jobs(project_id, created_at);
 export const PROJECT_TABLES = [
   'messages', 'proposals', 'folders', 'resources', 'rec_tasks', 'evidence', 'analyses', 'series', 'videos',
   'directions', 'storyboard_versions', 'exports', 'generations', 'drafts', 'discovery_runs', 'candidates',
+  'acquisitions', 'video_analyses', 'blueprints',
 ] as const;
 
-const BOOL_COLUMNS = new Set(['selected', 'production_use', 'archived', 'storyboard_dirty']);
+/** Columns added after v0.1. Existing databases get them on open; nothing is dropped. */
+const MIGRATIONS: [table: string, column: string, definition: string][] = [
+  ['videos', 'blueprint_id', 'TEXT'],
+  ['candidates', 'format', 'TEXT'],
+  ['candidates', 'meta_json', "TEXT NOT NULL DEFAULT '{}'"],
+];
+
+const BOOL_COLUMNS = new Set(['selected', 'production_use', 'archived', 'storyboard_dirty', 'use_login']);
 
 let db: DatabaseSync | null = null;
 
@@ -56,6 +69,11 @@ export function openDb(file = paths.db) {
   db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = OFF; PRAGMA busy_timeout = 4000;');
   db.exec(SCHEMA);
+  for (const [table, column, definition] of MIGRATIONS) {
+    const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+  columnCache.clear();
   return db;
 }
 

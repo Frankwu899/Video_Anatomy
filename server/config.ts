@@ -60,6 +60,8 @@ export interface Settings {
   higgsfieldKeySecret?: string;
   youtubeApiKey?: string;
   demoMode?: boolean;
+  /** Browser whose login yt-dlp may use, when the user opts in per download. */
+  loginBrowser?: string;
   models?: { text?: string; vision?: string; transcribe?: string };
   higgsfield?: { baseUrl?: string; imageToVideoModel?: string; textToVideoModel?: string };
 }
