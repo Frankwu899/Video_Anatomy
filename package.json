@@ -21,7 +21,8 @@
     "test:e2e": "tsx --disable-warning=ExperimentalWarning tests/e2e/smoke.ts",
     "check": "npm run typecheck && npm test && npm run build",
     "smoke:provider": "tsx --disable-warning=ExperimentalWarning scripts/provider-smoke.ts",
-    "package:mac": "bash scripts/package-mac.sh"
+    "package:mac": "bash scripts/package-mac.sh",
+    "check:discovery": "tsx --disable-warning=ExperimentalWarning scripts/discovery-check.ts"
   },
   "dependencies": {
     "express": "^5.3.0",

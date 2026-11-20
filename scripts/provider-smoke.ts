@@ -54,19 +54,32 @@ const SCRIPT: { text: string; lang: 'en' | 'zh' }[] = [
   { lang: 'zh', text: '装满冰块，拧紧盖子，用力摇晃，一滴都不漏。' },
   { lang: 'en', text: 'Order the starter kit today.' },
 ];
+// A second reference from a different "creator", structured differently: problem first, then a test.
+const SCRIPT_B: { text: string; lang: 'en' | 'zh' }[] = [
+  { lang: 'en', text: 'My water bottle leaked all over my laptop.' },
+  { lang: 'en', text: 'So I tested five bottles in the same bag.' },
+  { lang: 'en', text: 'Ice water, sealed, then a thirty second shake.' },
+  { lang: 'en', text: 'Only one stayed completely dry.' },
+  { lang: 'en', text: 'Check which one in the description.' },
+];
+const CAPTIONS_B = [
+  { text: 'LEAK TEST', color: '0x6e2323' },
+  { text: '5 BOTTLES', color: '0x3d3d3d' },
+  { text: 'ONLY 1 SURVIVED', color: '0x235e6e' },
+];
 const CAPTIONS = [
   { text: 'COLD FOR 24 HOURS', color: '0x23406e' },
   { text: 'ZERO LEAKS', color: '0x5a2d82' },
   { text: 'ORDER THE STARTER KIT', color: '0x1f5c4a' },
 ];
 
-async function buildFixture(): Promise<{ file: string; truth: Truth[]; captions: string[] }> {
+async function buildFixture(script = SCRIPT, captions = CAPTIONS, name = 'bottle-demo-fixture'): Promise<{ file: string; truth: Truth[]; captions: string[] }> {
   const client = new OpenAI({ apiKey: creds.openai() });
   const truth: Truth[] = [];
   const parts: string[] = [];
   let cursor = 0.4;
-  for (const [n, line] of SCRIPT.entries()) {
-    const mp3 = path.join(work, `line-${n}.mp3`);
+  for (const [n, line] of script.entries()) {
+    const mp3 = path.join(work, `${name}-line-${n}.mp3`);
     const res = await client.audio.speech.create({ model: 'tts-1', voice: 'alloy', input: line.text, response_format: 'mp3' });
     fs.writeFileSync(mp3, Buffer.from(await res.arrayBuffer()));
     const d = duration(mp3);
@@ -76,25 +89,25 @@ async function buildFixture(): Promise<{ file: string; truth: Truth[]; captions:
   }
   const total = cursor;
   // Audio: each line delayed to its known start, mixed into one track.
-  const audio = path.join(work, 'speech.wav');
+  const audio = path.join(work, `${name}-speech.wav`);
   const inputs = parts.flatMap((p) => ['-i', p]);
   const delays = truth.map((t, n) => `[${n}:a]adelay=${Math.round(t.startS * 1000)}:all=1[a${n}]`).join(';');
   ff([...inputs, '-filter_complex', `${delays};${truth.map((_, n) => `[a${n}]`).join('')}amix=inputs=${truth.length}:normalize=0[a]`, '-map', '[a]', '-t', String(total), '-ar', '44100', audio]);
   // Picture: three coloured sections, each with one known caption.
   const font = tools().font;
-  const span = total / CAPTIONS.length;
+  const span = total / captions.length;
   const segs: string[] = [];
-  for (const [n, c] of CAPTIONS.entries()) {
-    const seg = path.join(work, `seg-${n}.mp4`);
+  for (const [n, c] of captions.entries()) {
+    const seg = path.join(work, `${name}-seg-${n}.mp4`);
     const draw = font ? `,drawtext=fontfile='${font.replace(/:/g, '\\:')}':text='${c.text}':fontsize=44:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2` : '';
     ff(['-f', 'lavfi', '-t', String(span), '-i', `color=c=${c.color}:s=1280x720:r=24`, '-vf', `format=yuv420p${draw}`, '-c:v', 'libx264', '-preset', 'veryfast', seg]);
     segs.push(seg);
   }
-  const list = path.join(work, 'list.txt');
+  const list = path.join(work, `${name}-list.txt`);
   fs.writeFileSync(list, segs.map((s) => `file '${s}'`).join('\n'));
-  const file = path.join(work, 'bottle-demo-fixture.mp4');
+  const file = path.join(work, `${name}.mp4`);
   ff(['-f', 'concat', '-safe', '0', '-i', list, '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-shortest', file]);
-  return { file, truth, captions: font ? CAPTIONS.map((c) => c.text) : [] };
+  return { file, truth, captions: font ? captions.map((c) => c.text) : [] };
 }
 
 const app = createApp();
@@ -208,25 +221,72 @@ try {
   }
 
   // ---- Analysis ----
-  section('Analysis (no Brief adopted)');
-  await api('PATCH', `/resources/${resource.id}`, { selected: true });
-  const analysisJob = await waitForJob((await api('POST', `/projects/${project.id}/analyses`, {})).job.id);
-  if (report('Analysis', analysisJob)) {
-    const { current } = await api('GET', `/projects/${project.id}/analyses`);
-    const r = current.result;
-    console.log(`  Headline: ${r.headline}`);
-    console.log(`  Beats: ${r.references[0]?.beats.map((b: any) => `${b.label} ${b.startS.toFixed(0)}–${b.endS.toFixed(0)}s`).join(' → ')}`);
-    for (const i of r.insights) console.log(`  • [${i.basis}] ${i.title} — ${i.citations.map((c: any) => `${c.startS.toFixed(1)}s${c.supported ? '' : '?'}`).join(', ') || 'no citation'}\n      ${i.example.slice(0, 170)}`);
-    console.log(`  Audience reading: ${r.references[0]?.audience.slice(0, 160)}`);
-    check(r.insights.length >= 1 && r.insights.length <= 5, `${r.insights.length} insights (expected 1–5)`);
-    const cites = r.insights.flatMap((i: any) => i.citations);
-    check(cites.length > 0 && cites.every((c: any) => c.supported), `all ${cites.length} citations land on recognised evidence`);
-    check(r.insights.some((i: any) => i.basis !== 'observed') || r.insights.length > 0, 'each insight carries a basis label');
+  section('Per-video analysis (in Review, on request)');
+  const vaJob = await waitForJob((await api('POST', `/resources/${resource.id}/analyse`, {})).job.id);
+  if (report('Video analysis', vaJob)) {
+    const { analysis, format } = await api('GET', `/resources/${resource.id}/review`);
+    const a = analysis.current.result;
+    console.log(`  Format: ${format} · Hook: ${a.hook}\n  CTA: ${a.cta}`);
+    console.log(`  Structure: ${a.structure.map((b: any) => `${b.label} ${b.startS.toFixed(0)}–${b.endS.toFixed(0)}s`).join(' → ')}`);
+    for (const t of a.techniques) console.log(`  • ${t.name} @${t.startS.toFixed(1)}s${t.supported ? '' : '?'} — ${t.whatItDoes.slice(0, 150)}`);
+    check(a.structure.length >= 3 && a.structure.length <= 7, `${a.structure.length} beats (expected 3–7)`);
+    check(a.techniques.length >= 1 && a.techniques.length <= 3, `${a.techniques.length} techniques (expected 1–3)`);
+    check(a.techniques.every((t: any) => t.supported), 'every technique points at recognised evidence');
+    check(a.format === 'short', 'classified as short-form (20 s)');
   } else failed++;
 
+  section('Blueprint — one reference');
+  const bp1 = await api('POST', `/projects/${project.id}/blueprints`, { resourceIds: [resource.id] });
+  if (report('Blueprint (single)', await waitForJob(bp1.job.id))) {
+    const { current } = await api('GET', `/projects/${project.id}/blueprints`);
+    const b = current.result;
+    console.log(`  ${b.setType} · ${b.format} — ${b.summary}`);
+    console.log(`  Structure: ${b.structure.map((x: any) => `${x.label} ${x.share ?? '?'}%`).join(' → ')}`);
+    for (const t of b.techniques) console.log(`  • ${t.name}: ${t.howToUse.slice(0, 140)}`);
+    console.log(`  Avoid: ${b.avoid.join(' | ') || '—'}`);
+    check(bp1.analysing === 0, 'reused the stored analysis instead of analysing again');
+    check(b.setType === 'single' && b.options.length === 0, 'single reference → template, no options');
+    check(b.techniques.length >= 3 && b.techniques.length <= 5, `${b.techniques.length} techniques (expected 3–5)`);
+    const cites = [...b.structure, ...b.techniques].flatMap((x: any) => x.citations);
+    check(cites.length > 0 && cites.every((c: any) => c.supported), `all ${cites.length} citations land on recognised evidence`);
+  } else failed++;
+
+  let blueprintId = '';
+  if (!given) {
+    section('Blueprint — two creators, different structures');
+    const fixtureB = await buildFixture(SCRIPT_B, CAPTIONS_B, 'leak-test-fixture');
+    const formB = new FormData();
+    formB.append('files', new Blob([fs.readFileSync(fixtureB.file)], { type: 'video/mp4' }), path.basename(fixtureB.file));
+    const [resourceB] = (await api('POST', `/projects/${project.id}/resources`, formB)).added;
+    report('Recognition B', await waitForJob((await api('POST', `/resources/${resourceB.id}/recognize`)).job.id));
+    const { q } = await import('../server/db.ts');
+    for (const [id, creator] of [[resource.id, 'Bottle Lab'], [resourceB.id, 'Leak Tester']] as const) {
+      const row = q.get<any>('SELECT source_json FROM resources WHERE id = ?', id);
+      q.update('resources', id, { source: { ...row.source, creator } });
+    }
+    const bp2 = await api('POST', `/projects/${project.id}/blueprints`, { resourceIds: [resource.id, resourceB.id] });
+    if (report('Blueprint (mixed)', await waitForJob(bp2.job.id))) {
+      const { current } = await api('GET', `/projects/${project.id}/blueprints`);
+      const b = current.result;
+      blueprintId = current.id;
+      console.log(`  ${b.setType} · ${b.format} — ${b.summary}`);
+      for (const x of b.structure) console.log(`    ${x.label.padEnd(14)} ${String(x.share ?? '?').padStart(3)}%  ${x.guidance.slice(0, 90)}  [${x.citations.map((c: any) => `${c.ref}@${c.startS.toFixed(0)}s`).join(' ')}]`);
+      for (const t of b.techniques) console.log(`  • ${t.name} [${t.citations.map((c: any) => c.ref).join(',')}]: ${t.howToUse.slice(0, 120)}`);
+      console.log(`  Options: ${b.options.join(' | ') || '—'}`);
+      console.log(`  Avoid: ${b.avoid.join(' | ') || '—'}`);
+      check(bp2.analysing === 1, 'analysed only the reference that had no analysis');
+      check(b.setType === 'mixed', 'two creators → mixed set');
+      const cites = [...b.structure, ...b.techniques].flatMap((x: any) => x.citations);
+      check(cites.some((c: any) => c.ref === 'A') && cites.some((c: any) => c.ref === 'B'), 'cites both references');
+      check(cites.every((c: any) => c.supported), `all ${cites.length} citations land on recognised evidence`);
+      check(Math.abs(b.structure.reduce((n: number, x: any) => n + (x.share ?? 0), 0) - 100) <= 2, 'beat shares add up to about 100%');
+    } else failed++;
+  }
+
   // ---- Plan ----
-  section('Directions and storyboard (generic — no Brief)');
+  section(blueprintId ? 'Directions from the blueprint, and storyboard (no Brief)' : 'Directions and storyboard (generic — no Brief)');
   const video = (await api('POST', `/projects/${project.id}/videos`, { title: 'Our own bottle film' })).created[0];
+  if (blueprintId) await api('PATCH', `/videos/${video.id}`, { blueprintId });
   const dirJob = await waitForJob((await api('POST', `/videos/${video.id}/directions/generate`, { instruction: '' })).job.id);
   let versionId = '';
   if (report('Directions', dirJob)) {
@@ -234,6 +294,10 @@ try {
     for (const d of v.directions) console.log(`  • ${d.content.title}: ${d.content.premise.slice(0, 150)}\n      Assumes: ${d.content.assumptions.join(' | ').slice(0, 200) || '—'}`);
     check(v.directions.length === 2, 'two directions returned');
     check(v.directions.every((d: any) => d.content.assumptions.length > 0), 'each generic direction lists what it assumes');
+    if (blueprintId) {
+      for (const d of v.directions) console.log(`    ${d.content.title}: uses ${[...d.content.usesBeats, ...d.content.usesTechniques].join(', ') || 'nothing'}`);
+      check(v.directions.every((d: any) => d.content.usesBeats.length > 0 && d.content.usesTechniques.length > 0), 'each direction names the blueprint beats and techniques it uses');
+    }
     await api('POST', `/directions/${v.directions[0].id}/approve`);
     const sbJob = await waitForJob((await api('POST', `/videos/${video.id}/storyboard/generate`, { targetDurationS: 20, aspect: '9:16', language: 'English' })).job.id);
     if (report('Storyboard', sbJob)) {
