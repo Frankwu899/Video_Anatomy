@@ -77,7 +77,7 @@ const ymd = (v: unknown) => {
   return /^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}` : null;
 };
 
-function parseEntries(stdout: string, platform: DiscoveryPlatform, via: string): Found[] {
+function parseEntries(stdout: string, platform: DiscoveryPlatform, via: string, fallbackCreator = ''): Found[] {
   const out: Found[] = [];
   for (const line of stdout.split('\n')) {
     if (!line.trim().startsWith('{')) continue;
@@ -89,13 +89,16 @@ function parseEntries(stdout: string, platform: DiscoveryPlatform, via: string):
     }
     const url = str(e.webpage_url) || str(e.url) || (platform === 'youtube' && str(e.id) ? `https://www.youtube.com/watch?v=${str(e.id)}` : '');
     if (!/^https?:\/\//.test(url)) continue;
+    // Search results can include channels and playlists; only single videos are kept.
+    if (platform === 'youtube' && !/\/watch\?v=|\/shorts\//.test(url)) continue;
+    if (platform === 'tiktok' && !/\/video\/\d+/.test(url)) continue;
     const durationS = num(e.duration);
     const ts = num(e.timestamp);
     out.push({
       platform,
       url,
       title: (str(e.title) || str(e.description)).replace(/\s+/g, ' ').slice(0, 160) || 'Untitled',
-      creator: str(e.channel) || str(e.uploader) || str(e.creator),
+      creator: str(e.channel) || str(e.uploader) || str(e.creator) || fallbackCreator,
       description: str(e.description).slice(0, 400),
       thumb: bestThumb(e.thumbnails) || str(e.thumbnail),
       durationS,
@@ -109,6 +112,17 @@ function parseEntries(stdout: string, platform: DiscoveryPlatform, via: string):
     });
   }
   return out;
+}
+
+/** One key per video, whatever form the link takes. */
+export function videoKey(url: string): string {
+  const yt = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)|youtu\.be\/)([\w-]{6,})/.exec(url);
+  if (yt) return `yt:${yt[1]}`;
+  const tt = /tiktok\.com\/.*\/video\/(\d+)/.exec(url);
+  if (tt) return `tt:${tt[1]}`;
+  const ig = /instagram\.com\/(?:p|reels?)\/([\w-]+)/.exec(url);
+  if (ig) return `ig:${ig[1]}`;
+  return normaliseUrl(url) ?? url;
 }
 
 const cleanHandle = (h: string) => h.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?(tiktok|instagram)\.com\/@?/i, '').replace(/[/?#].*$/, '');
@@ -162,21 +176,49 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
   return out;
 }
 
-async function searchYouTube(queries: { q: string; via: string }[], formats: VideoFormat[], perQuery: number, ctx: JobContext): Promise<{ found: Found[]; errors: string[] }> {
-  const tasks = formats.flatMap((format) => queries.map((x) => ({ ...x, format })));
+interface YtSource {
+  url: string;
+  via: string;
+  creator?: string;
+}
+
+/** One YouTube page through yt-dlp: a search, a hashtag's Shorts, or a creator's Shorts or videos tab. */
+async function readYouTube(sources: YtSource[], perSource: number, ctx: JobContext): Promise<{ found: Found[]; errors: string[] }> {
   const errors: string[] = [];
-  const results = await inBatches(tasks, 3, async (t) => {
+  const results = await inBatches(sources, 4, async (src) => {
     ctx.check();
-    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(t.q)}&sp=${YT_FILTER[t.format]}`;
     try {
-      const stdout = await runYtdlp(['--flat-playlist', '--dump-json', '--no-warnings', '--playlist-end', String(perQuery), url], ctx.signal);
-      return parseEntries(stdout, 'youtube', t.via);
+      const stdout = await runYtdlp(['--flat-playlist', '--dump-json', '--no-warnings', '--playlist-end', String(perSource), src.url], ctx.signal);
+      return parseEntries(stdout, 'youtube', src.via, src.creator);
     } catch (err) {
       errors.push(String((err as Error).message));
       return [];
     }
   });
   return { found: results.flat(), errors };
+}
+
+const searchUrl = (q: string, format: VideoFormat) => `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&sp=${YT_FILTER[format]}`;
+
+/**
+ * YouTube sources for a plan. Keyword search covers long-form well; YouTube's Shorts filter is
+ * unreliable for multi-word searches, so short-form also reads hashtag Shorts pages and the
+ * Shorts tab of creators known for the genre.
+ */
+export function youtubeSources(plan: DiscoveryPlan, formats: VideoFormat[], topic: string): YtSource[] {
+  const out: YtSource[] = [];
+  const creators = plan.creators.filter((c) => c.platform === 'youtube').slice(0, 3);
+  const tag = (c: DiscoveryPlan['creators'][number]) => `${c.name || c.handle}${c.suggested ? ' (suggested by the assistant)' : ''}`;
+  for (const format of formats) {
+    for (const q of plan.queries.slice(0, 3)) out.push({ url: searchUrl(q, format), via: `YouTube search “${q}”` });
+    for (const c of creators) {
+      if (validHandle(c.handle)) out.push({ url: `https://www.youtube.com/@${c.handle}/${format === 'short' ? 'shorts' : 'videos'}`, via: `${format === 'short' ? 'Shorts' : 'Videos'} of ${tag(c)}`, creator: c.name || c.handle });
+      else out.push({ url: searchUrl(`${c.name} ${topic}`, format), via: tag(c) });
+    }
+    if (format === 'short') for (const h of plan.hashtags.slice(0, 2)) out.push({ url: `https://www.youtube.com/hashtag/${encodeURIComponent(h.toLowerCase())}/shorts`, via: `YouTube Shorts tagged #${h}` });
+    else for (const h of plan.hashtags.slice(0, 1)) out.push({ url: searchUrl(`#${h}`, format), via: `YouTube search “#${h}”` });
+  }
+  return out;
 }
 
 async function crawlAccounts(platform: 'tiktok' | 'instagram', creators: DiscoveryPlan['creators'], perAccount: number, login: string[], ctx: JobContext) {
@@ -267,6 +309,31 @@ export function rank<T extends Found>(items: (T & { relevance: number | null })[
     .slice(0, limit);
 }
 
+/**
+ * Which videos are sent to the relevance judge: the most viewed few from each search or page,
+ * taken in turn, up to a cap per platform and format. Taking from every source in turn stops one
+ * very popular but loosely related page (e.g. a broad hashtag) from crowding out the rest.
+ */
+export function shortlistForJudging<T extends Found>(items: T[], perSource: number, perGroup: number): T[] {
+  const groups = new Map<string, Map<string, T[]>>();
+  for (const f of items) {
+    const g = `${f.platform}|${f.format ?? 'long'}`;
+    if (!groups.has(g)) groups.set(g, new Map());
+    const bySource = groups.get(g)!;
+    if (!bySource.has(f.via)) bySource.set(f.via, []);
+    bySource.get(f.via)!.push(f);
+  }
+  const out: T[] = [];
+  for (const bySource of groups.values()) {
+    const queues = [...bySource.values()].map((list) => [...list].sort((a, b) => (b.views ?? -1) - (a.views ?? -1)).slice(0, perSource));
+    const picked: T[] = [];
+    for (let round = 0; picked.length < perGroup && queues.some((q) => q.length > round); round++)
+      for (const q of queues) if (q[round] && picked.length < perGroup) picked.push(q[round]);
+    out.push(...picked);
+  }
+  return out;
+}
+
 export interface DiscoveryOptions {
   instruction: string;
   formats?: VideoFormat[];
@@ -306,12 +373,8 @@ export function startDiscovery(projectId: string, opts: DiscoveryOptions): { job
 
       if (platforms.includes('youtube')) {
         ctx.progress(0.15, 'Searching YouTube');
-        const queries = [
-          ...searchPlan.queries.slice(0, 3).map((x) => ({ q: x, via: `YouTube search “${x}”` })),
-          ...searchPlan.hashtags.slice(0, 1).map((h) => ({ q: `#${h}`, via: `YouTube search “#${h}”` })),
-          ...searchPlan.creators.filter((c) => c.platform === 'youtube').slice(0, 3).map((c) => ({ q: `${c.name || c.handle} ${topic}`, via: `${c.name || c.handle}${c.suggested ? ' (suggested by the assistant)' : ''}` })),
-        ];
-        const { found, errors } = await searchYouTube(queries, formats, 12, ctx);
+        const sources = youtubeSources(searchPlan, formats, topic);
+        const { found, errors } = await readYouTube(sources, 12, ctx);
         if (creds.youtube()) {
           try {
             pool.push(...(await searchYouTubeApi(searchPlan.queries, ctx)));
@@ -325,7 +388,7 @@ export function startDiscovery(projectId: string, opts: DiscoveryOptions): { job
           platform: 'youtube',
           status: found.length ? 'ok' : blockedYt ? 'blocked' : 'no_results',
           found: found.length,
-          note: found.length ? `${queries.length} searches` : blockedYt ? 'YouTube asked for a sign-in check. Turn on “Use my browser’s login”, or paste links.' : errors.length ? 'YouTube could not be searched right now.' : 'No videos found.',
+          note: found.length ? `${sources.length} searches and pages` : blockedYt ? 'YouTube asked for a sign-in check. Turn on “Use my browser’s login”, or paste links.' : errors.length ? 'YouTube could not be searched right now.' : 'No videos found.',
         });
       } else outcomes.push({ platform: 'youtube', status: 'not_requested', found: 0, note: '' });
 
@@ -364,27 +427,34 @@ export function startDiscovery(projectId: string, opts: DiscoveryOptions): { job
 
       // One entry per video; only the formats asked for.
       const seen = new Set<string>();
-      const unique = pool.filter((f) => {
-        const key = f.url.replace(/[?&].*$/, '').replace(/\/shorts\//, '/watch?v=');
+      const deduped = pool.filter((f) => {
+        const key = videoKey(f.url);
         if (seen.has(key) || (f.format && !formats.includes(f.format))) return false;
         seen.add(key);
         return true;
       });
+      const unique = shortlistForJudging(deduped, 12, 60);
 
       // Relevance is judged without view counts, so popularity cannot sway it.
       const judged = new Map<string, { relevance: number; reason: string }>();
       if (providerName() !== 'none' && unique.length) {
         ctx.progress(0.7, 'Judging which videos fit');
         const ids = unique.map((_, i) => `c${i}`);
-        for (let i = 0; i < unique.length; i += 40) {
-          ctx.check();
-          const out = (await callSkill(
-            'discovery-scout',
-            { mode: 'judge', instruction, candidates: unique.slice(i, i + 40).map((f, j) => ({ id: ids[i + j], title: f.title, description: f.description.slice(0, 240), creator: f.creator, platform: f.platform, format: f.format })) },
-            { signal: ctx.signal },
-          )) as { judgements?: { id: string; relevance: number; reason: string }[] };
-          for (const j of out.judgements ?? []) judged.set(String(j.id), { relevance: Math.max(0, Math.min(1, Number(j.relevance) || 0)), reason: String(j.reason ?? '').slice(0, 200) });
-        }
+        const batches: number[] = [];
+        for (let i = 0; i < unique.length; i += 30) batches.push(i);
+        // Batches are judged in parallel.
+        const outs = await Promise.all(
+          batches.map(
+            (i) =>
+              callSkill(
+                'discovery-scout',
+                { mode: 'judge', instruction, candidates: unique.slice(i, i + 30).map((f, j) => ({ id: ids[i + j], title: f.title, description: f.description.slice(0, 240), creator: f.creator, platform: f.platform, format: f.format })) },
+                { signal: ctx.signal },
+              ) as Promise<{ judgements?: { id: string; relevance: number; reason: string }[] }>,
+          ),
+        );
+        ctx.check();
+        for (const out of outs) for (const j of out.judgements ?? []) judged.set(String(j.id), { relevance: Math.max(0, Math.min(1, Number(j.relevance) || 0)), reason: String(j.reason ?? '').slice(0, 200) });
       }
       const withRelevance = unique.map((f, i) => ({ ...f, relevance: judged.get(`c${i}`)?.relevance ?? null, reason: judged.get(`c${i}`)?.reason ?? '' }));
       const kept = formats.flatMap((format) => rank(withRelevance.filter((f) => (f.format ?? 'long') === format), 15));

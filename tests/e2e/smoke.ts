@@ -40,13 +40,17 @@ fs.writeFileSync(
 const args = process.argv.slice(2);
 const url = args[args.length - 1];
 const line = (o) => console.log(JSON.stringify(o));
-if (url.includes('youtube.com/results')) {
+if (url.includes('youtube.com/hashtag/') || url.includes('youtube.com/@')) {
+  for (let i = 1; i <= 3; i++) line({ id: 'p' + i, url: url.endsWith('/videos') ? 'https://www.youtube.com/watch?v=p' + i : 'https://www.youtube.com/shorts/p' + i, title: 'Popular cat clip ' + i, duration: url.endsWith('/videos') ? 400 : null, view_count: 3000000 * i });
+} else if (url.includes('youtube.com/results')) {
   if (url.includes('EgIQCQ')) { for (let i = 1; i <= 6; i++) line({ id: 's' + i, url: 'https://www.youtube.com/shorts/s' + i, title: 'Cat short number ' + i, channel: 'Pet Shorts ' + i, duration: 15 + i * 5, view_count: 900000 * i }); }
   else { for (let i = 1; i <= 5; i++) line({ id: 'l' + i, url: 'https://www.youtube.com/watch?v=l' + i, title: 'How to film your cat, part ' + i, channel: 'Cat Vlogs', duration: 300 + i * 60, view_count: 120000 * i, description: 'filming tips' }); }
 } else if (args.includes('--flat-playlist') && url.includes('tiktok.com/@')) {
   for (let i = 1; i <= 3; i++) line({ id: 't' + i, url: 'https://www.tiktok.com/@democreator/video/' + i, title: 'Cat reacts ' + i, channel: 'Demo Creator', duration: 12, view_count: 2000000 / i, like_count: 300000 / i, comment_count: 4000, repost_count: 9000, upload_date: '20261101' });
 } else if (url.includes('instagram.com/')) {
   console.error('ERROR: [instagram:user] demogram: Unable to extract data'); process.exit(1);
+} else if (args.includes('--flat-playlist')) {
+  // any other listing: nothing found
 } else if (args.includes('--dump-single-json')) {
   line({ title: 'Downloaded ' + url.split('/').pop(), uploader: 'Some Creator', upload_date: '20260102', view_count: 1234 });
 } else {

@@ -73,7 +73,7 @@ export async function mockJson(skill: SkillName, input: unknown, signal?: AbortS
           queries: [`${base}`, `${base} tutorial`, `best ${base}`],
           hashtags: [base.replace(/\s+/g, '').toLowerCase().slice(0, 30)],
           creators: [
-            { platform: 'youtube', handle: '', name: 'Demo Channel', why: `${TAG} known for ${base}` },
+            { platform: 'youtube', handle: 'demochannel', name: 'Demo Channel', why: `${TAG} known for ${base}` },
             { platform: 'tiktok', handle: 'democreator', name: 'Demo Creator', why: `${TAG} short-form ${base}` },
             { platform: 'instagram', handle: 'demogram', name: 'Demo Gram', why: `${TAG} reels` },
           ],

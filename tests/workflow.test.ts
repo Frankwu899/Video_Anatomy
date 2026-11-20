@@ -633,12 +633,16 @@ describe('discovery and bulk download (M3, scenarios 11 and 12)', () => {
     setYtdlpRunner(async (args) => {
       calls.push(args);
       const url = args[args.length - 1];
+      if (url.includes('youtube.com/hashtag/')) return line({ id: 'h1', url: 'https://www.youtube.com/shorts/h1', title: 'Cat hashtag short', view_count: 80_000_000 });
+      if (url.includes('youtube.com/@demochannel/shorts')) return line({ id: 'c1', url: 'https://www.youtube.com/shorts/c1', title: 'Channel cat short', view_count: 700_000 });
+      if (url.includes('youtube.com/@demochannel/videos')) return line({ id: 'c2', url: 'https://www.youtube.com/watch?v=c2', title: 'Channel cat film', duration: 480, view_count: 900_000 });
       if (url.includes('youtube.com/results')) {
         if (url.includes('EgIQCQ')) return [line({ id: 's1', url: 'https://www.youtube.com/shorts/s1', title: 'Cat jumps short', channel: 'Pet Shorts', duration: 20, view_count: 5_000_000, thumbnails: [{ url: 'https://i.ytimg.com/s1.jpg', width: 400 }] }), line({ id: 's2', url: 'https://www.youtube.com/shorts/s2', title: 'Cat grooming short', channel: 'Groomer', duration: 45, view_count: 40_000 })].join('\n');
         return [
           line({ id: 'l1', url: 'https://www.youtube.com/watch?v=l1', title: 'How I film my cat', channel: 'Cat Vlogs', duration: 600, view_count: 300_000, description: 'filming tips' }),
           line({ id: 'l2', url: 'https://www.youtube.com/watch?v=l2', title: 'Off-topic viral prank', channel: 'Pranks', duration: 400, view_count: 90_000_000 }),
           line({ id: 'l3', url: 'https://www.youtube.com/watch?v=l3', title: 'Cat video editing guide', channel: 'Editors', duration: 900, view_count: 20_000 }),
+          line({ id: 'UCx', url: 'https://www.youtube.com/channel/UCx', title: 'A cat channel', ie_key: 'YoutubeTab' }),
         ].join('\n');
       }
       if (args.includes('--flat-playlist') && url.includes('tiktok.com/@')) return [line({ id: 't1', url: 'https://www.tiktok.com/@democreator/video/1', title: 'Cat reacts', channel: 'Demo Creator', duration: 15, view_count: 2_000_000, like_count: 300_000, comment_count: 4000, repost_count: 9000, upload_date: '20261101', thumbnails: [{ id: 'cover', url: 'https://p16.tiktokcdn.com/c.jpg' }] })].join('\n');
@@ -670,7 +674,11 @@ describe('discovery and bulk download (M3, scenarios 11 and 12)', () => {
     expect(titles).not.toContain('Off-topic viral prank');
     expect(run.candidates.every((c: any) => c.kind === 'verified')).toBe(true);
     expect(run.candidates.filter((c: any) => c.format === 'short').map((c: any) => c.title)).toEqual(expect.arrayContaining(['Cat jumps short', 'Cat reacts']));
-    expect(run.candidates.filter((c: any) => c.format === 'long').map((c: any) => c.title)).toEqual(expect.arrayContaining(['How I film my cat']));
+    expect(run.candidates.filter((c: any) => c.format === 'long').map((c: any) => c.title).sort()).toEqual(['Cat video editing guide', 'Channel cat film', 'How I film my cat']);
+    // Short-form also comes from a hashtag's Shorts and the creator's Shorts tab, with the creator filled in.
+    const hashtagShort = run.candidates.find((c: any) => c.title === 'Cat hashtag short');
+    expect(hashtagShort.meta.via).toMatch(/Shorts tagged #/);
+    expect(run.candidates.find((c: any) => c.title === 'Channel cat short').creator).toBe('Demo Channel');
     const tiktok = run.candidates.find((c: any) => c.platform === 'tiktok');
     expect(tiktok.metrics).toMatchObject({ views: 2_000_000, likes: 300_000, shares: 9000 });
     expect(tiktok.meta.via).toMatch(/@democreator \(suggested by the assistant\)/);
@@ -695,6 +703,23 @@ describe('discovery and bulk download (M3, scenarios 11 and 12)', () => {
     expect(calls.every((a) => !a.at(-1)!.includes('EgIQCQ'))).toBe(true);
     // YouTube search itself never needs a login; the cookies flag goes only to account crawls and downloads.
     expect(calls.some((a) => a.includes('--cookies-from-browser'))).toBe(false);
+  });
+
+  it('treats every form of a link to the same video as one video, and different videos as different', async () => {
+    const { videoKey } = await import('../server/discovery.ts');
+    expect(videoKey('https://www.youtube.com/watch?v=abc123XYZ&t=4')).toBe(videoKey('https://youtu.be/abc123XYZ'));
+    expect(videoKey('https://www.youtube.com/shorts/abc123XYZ')).toBe('yt:abc123XYZ');
+    expect(videoKey('https://www.youtube.com/watch?v=aaaaaa1')).not.toBe(videoKey('https://www.youtube.com/watch?v=bbbbbb2'));
+    expect(videoKey('https://www.tiktok.com/@a/video/123?is_from_webapp=1')).toBe('tt:123');
+    expect(videoKey('https://www.instagram.com/reel/Cx1/?igsh=z')).toBe(videoKey('https://www.instagram.com/p/Cx1/'));
+  });
+
+  it('gives every search a fair share of the videos judged, so one huge page cannot crowd out the rest', async () => {
+    const { shortlistForJudging } = await import('../server/discovery.ts');
+    const mk = (via: string, n: number, views: number) => Array.from({ length: n }, (_, i) => ({ platform: 'youtube', format: 'short', via, url: `${via}${i}`, views: views - i } as any));
+    const picked = shortlistForJudging([...mk('hashtag', 30, 100_000_000), ...mk('creator', 5, 2_000_000)], 6, 10);
+    expect(picked).toHaveLength(10);
+    expect(picked.filter((p: any) => p.via === 'creator')).toHaveLength(5);
   });
 
   it('ranks by fit first, then popularity within the same platform and format', async () => {

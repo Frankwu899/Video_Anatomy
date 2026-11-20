@@ -18,17 +18,20 @@ empty), plan the search.
 - `queries`: 3–4 searches a person would type into YouTube, 2–6 words each, covering
   different angles — the genre itself, the format ("tutorial", "review", "ad"), and the
   audience situation. Use the audience's language. No brand names unless the user gave one.
-- `hashtags`: 2–4 hashtags people actually use for this content, without "#".
+- `hashtags`: 2–4 hashtags people actually use for this content, without "#" — the
+  first two are used to read YouTube's Shorts for that hashtag, so put the broadest,
+  most-used ones first (e.g. "unboxing", "cats").
 - `creators`: up to 6 creators or brands **known for exactly this kind of video**, the
   ones a professional would name first (unboxing → Unbox Therapy, Marques Brownlee;
   cat videos → popular pet creators). For each:
   - `platform`: "youtube", "tiktok" or "instagram" — where they publish this content.
-  - `handle`: their account name on that platform without "@" (TikTok and Instagram
-    need it; for YouTube it may be empty).
+  - `handle`: their account name on that platform without "@" — the part after
+    youtube.com/@, tiktok.com/@ or instagram.com/. Give it whenever you know it; for
+    YouTube it may be empty if you only know the channel name.
   - `name`: display name.
   - `why`: one short phrase.
-  Include at least two TikTok creators and one Instagram creator when the genre lives
-  there. Only name accounts you are confident exist; an empty list is better than
+  Include two YouTube creators, two TikTok creators and one Instagram creator when the
+  genre lives there. Only name accounts you are confident exist; an empty list is better than
   invented handles.
 
 Return `{ "queries": [], "hashtags": [], "creators": [ { "platform": "", "handle": "", "name": "", "why": "" } ] }`.
