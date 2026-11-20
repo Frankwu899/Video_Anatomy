@@ -31,9 +31,35 @@ function makeVideo(name: string, seconds: number, size = '640x360') {
   return file;
 }
 
+// A scripted stand-in for yt-dlp, so Discover and bulk download run without network access.
+const fakeYtdlp = path.join(dataDir, 'fake-yt-dlp.mjs');
+const fixtureVideo = path.join(dataDir, 'fixture-download.mp4');
+fs.writeFileSync(
+  fakeYtdlp,
+  `#!${process.execPath}
+const args = process.argv.slice(2);
+const url = args[args.length - 1];
+const line = (o) => console.log(JSON.stringify(o));
+if (url.includes('youtube.com/results')) {
+  if (url.includes('EgIQCQ')) { for (let i = 1; i <= 6; i++) line({ id: 's' + i, url: 'https://www.youtube.com/shorts/s' + i, title: 'Cat short number ' + i, channel: 'Pet Shorts ' + i, duration: 15 + i * 5, view_count: 900000 * i }); }
+  else { for (let i = 1; i <= 5; i++) line({ id: 'l' + i, url: 'https://www.youtube.com/watch?v=l' + i, title: 'How to film your cat, part ' + i, channel: 'Cat Vlogs', duration: 300 + i * 60, view_count: 120000 * i, description: 'filming tips' }); }
+} else if (args.includes('--flat-playlist') && url.includes('tiktok.com/@')) {
+  for (let i = 1; i <= 3; i++) line({ id: 't' + i, url: 'https://www.tiktok.com/@democreator/video/' + i, title: 'Cat reacts ' + i, channel: 'Demo Creator', duration: 12, view_count: 2000000 / i, like_count: 300000 / i, comment_count: 4000, repost_count: 9000, upload_date: '20261101' });
+} else if (url.includes('instagram.com/')) {
+  console.error('ERROR: [instagram:user] demogram: Unable to extract data'); process.exit(1);
+} else if (args.includes('--dump-single-json')) {
+  line({ title: 'Downloaded ' + url.split('/').pop(), uploader: 'Some Creator', upload_date: '20260102', view_count: 1234 });
+} else {
+  const out = args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4');
+  (await import('node:fs')).copyFileSync(${JSON.stringify(fixtureVideo)}, out);
+}
+`,
+  { mode: 0o755 },
+);
+
 const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', 'tsx', 'server/index.ts'], {
   cwd: root,
-  env: { ...process.env, PORT: String(port), VA_DATA_DIR: dataDir, VA_PROVIDER: 'mock', VA_AUDIO_CHUNK_S: '8' },
+  env: { ...process.env, PORT: String(port), VA_DATA_DIR: dataDir, VA_PROVIDER: 'mock', VA_AUDIO_CHUNK_S: '8', YTDLP_PATH: fakeYtdlp },
   stdio: 'inherit',
 });
 
@@ -58,6 +84,7 @@ const errors: string[] = [];
 
 async function main() {
   await waitForServer();
+  fs.copyFileSync(makeVideo('fixture-src.mp4', 6), fixtureVideo);
   const reference = makeVideo('hero-reference.mp4', 20);
   const clipA = makeVideo('S01 opening close-up.mp4', 6);
   const clipB = makeVideo('S03 hands demo.mp4', 6);
@@ -83,6 +110,28 @@ async function main() {
   await page.getByText('Entered by you').or(page.getByText('Your message').first()).first().waitFor();
   await snap(page, 'brief-adopted');
 
+  step('discover: real-looking results, short- and long-form, download one');
+  await page.getByRole('navigation').getByRole('link', { name: 'Discover', exact: true }).click();
+  await page.getByPlaceholder(/funny cat videos/).fill('cat video');
+  await page.getByRole('button', { name: 'Find references' }).click();
+  await page.locator('.result').first().waitFor({ timeout: 30_000 });
+  await snap(page, 'discover-short');
+  await page.getByRole('tab', { name: /Long-form/ }).click();
+  await page.locator('.result').first().waitFor();
+  await snap(page, 'discover-long');
+  await page.getByRole('tab', { name: /Short-form/ }).click();
+  await page.locator('.result').first().getByRole('button', { name: 'Download' }).click();
+  await page.locator('.result').first().getByRole('button', { name: 'In library' }).waitFor({ timeout: 30_000 });
+
+  step('bulk download: paste several links');
+  await page.getByRole('button', { name: 'Paste links' }).first().click();
+  await page.getByRole('dialog').locator('textarea').fill('https://www.tiktok.com/@a/video/1\nhttps://www.instagram.com/reel/abc/\nhttps://www.tiktok.com/@a/video/1?is_from_webapp=1');
+  await page.getByText('2 links found').waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: /Download 2 videos/ }).click();
+  await page.getByRole('dialog').getByText('In library').first().waitFor({ timeout: 30_000 });
+  await snap(page, 'bulk-download');
+  await page.keyboard.press('Escape');
+
   step('library: upload a reference and select it for analysis');
   await page.getByRole('navigation').getByRole('link', { name: 'Library', exact: true }).click();
   await page.getByRole('heading', { name: 'Library' }).waitFor();
@@ -102,21 +151,33 @@ async function main() {
   await page.getByRole('button', { name: 'Next moment' }).click();
   await snap(page, 'review-timeline');
 
-  step('insights: analyse and follow a citation back to the source');
+  step('review: analyse this one video');
+  await page.getByRole('tab', { name: /Video analysis/ }).click();
+  await page.getByRole('button', { name: 'Analyse this video' }).click();
+  await page.getByText('Techniques', { exact: true }).waitFor({ timeout: 30_000 });
+  await snap(page, 'review-video-analysis');
+
+  step('review: file browser');
+  await page.getByRole('navigation').getByRole('link', { name: 'Review', exact: true }).click();
+  await page.getByRole('region', { name: 'Reference list' }).waitFor();
+  await snap(page, 'review-browser');
+
+  step('insights: build a blueprint and follow a citation back to the source');
   await page.getByRole('navigation').getByRole('link', { name: 'Insights', exact: true }).click();
-  await page.getByRole('button', { name: 'Analyse', exact: true }).click();
-  await page.getByRole('heading', { name: 'Key insights', exact: true }).waitFor({ timeout: 30_000 });
-  await snap(page, 'insights');
+  await page.getByRole('button', { name: 'Build blueprint' }).click();
+  await page.getByRole('button', { name: /Use this blueprint/ }).waitFor({ timeout: 30_000 });
+  await snap(page, 'insights-blueprint');
   await page.locator('.cite').first().click();
   await page.waitForURL(/review\/res_.*t=/);
   await page.locator('.ev.cited').waitFor();
   await snap(page, 'review-from-citation');
 
-  step('plan: video → directions → approve → storyboard → save → export');
-  await page.getByRole('navigation').getByRole('link', { name: 'Plan', exact: true }).click();
-  await page.getByRole('button', { name: 'New video' }).first().click();
-  await page.getByLabel('Working title').fill('Refill in one step');
-  await page.getByRole('button', { name: 'Create' }).click();
+  step('plan: use the blueprint → directions → approve → storyboard → save → export');
+  await page.getByRole('navigation').getByRole('link', { name: 'Insights', exact: true }).click();
+  await page.getByRole('button', { name: /Use this blueprint/ }).click();
+  await page.getByPlaceholder('Working title').fill('Refill in one step');
+  await page.getByRole('button', { name: /Open in Plan/ }).click();
+  await page.getByText('Planned from a blueprint:').waitFor();
   await page.getByRole('button', { name: 'Develop two directions' }).click();
   await page.getByRole('button', { name: 'Approve this version' }).first().waitFor({ timeout: 30_000 });
   await snap(page, 'plan-directions');
