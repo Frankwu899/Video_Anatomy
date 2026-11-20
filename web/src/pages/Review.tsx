@@ -1,7 +1,10 @@
-import { ChevronLeft, ChevronRight, Film, Pencil, RotateCcw, ScanSearch, Search, Undo2 } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Film, Microscope, Music, Pencil, RotateCcw, ScanSearch, Search, Sparkles, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { fmtTime, type Analysis, type Coverage, type Evidence, type Resource, type Track, type TrackCoverage } from '../../../shared/types.ts';
+import { fmtTime, type Coverage, type Evidence, type Resource, type Track, type TrackCoverage, type VideoAnalysis, type VideoFormat } from '../../../shared/types.ts';
+import { isRecognised, sortAndFilter, type ReviewFilter, type ReviewRow, type ReviewSort } from '../../../shared/review.ts';
+import { fmtDate } from '../api.ts';
+import { PLATFORM_LABEL } from './Discover.tsx';
 import { api, useData } from '../api.ts';
 import { JobStrip, NeedsProvider, useProject } from '../App.tsx';
 import { Empty, Note, Spinner, useToast } from '../ui.tsx';
@@ -11,6 +14,8 @@ interface ReviewData {
   coverage: Coverage;
   evidence: Evidence[];
   estimate: { audioMinutes: number; frames: number; visionCalls: number; remainingOnly: boolean; note: string } | null;
+  analysis: { current: VideoAnalysis | null; evidenceChanged: boolean; last: VideoAnalysis | null };
+  format: VideoFormat | null;
 }
 
 const TRACK_LABEL: Record<Track, string> = { speech: 'Speech', screen_text: 'On-screen text', visual: 'Visual' };
@@ -43,10 +48,11 @@ export function ReviewPage() {
   const { resourceId } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const lib = useData<{ resources: (Resource & { coverage: Coverage | null })[] }>(`/projects/${project.id}/library`, [tick]);
-  const sources = (lib.data?.resources ?? []).filter((r) => (r.kind === 'video' || r.kind === 'audio') && r.origin !== 'draft');
+  const listData = useData<ReviewRow[]>(`/projects/${project.id}/review-list`, [tick]);
+  const sources = listData.data ?? [];
   const review = useData<ReviewData>(resourceId ? `/resources/${resourceId}/review` : null, [tick]);
-  const analysis = useData<{ current: Analysis | null }>(`/projects/${project.id}/analyses`, [tick]);
+  const [panelTab, setPanelTab] = useState<'evidence' | 'analysis'>(params.get('tab') === 'analysis' ? 'analysis' : 'evidence');
+  const analysisJob = jobFor('video-analysis', resourceId);
   const { fail, toast } = useToast();
 
   const video = useRef<HTMLVideoElement>(null);
@@ -112,35 +118,7 @@ export function ReviewPage() {
   const saveEdit = (e: Evidence) => api.patch(`/evidence/${e.id}`, { text: draft }).then(() => (setEditing(null), review.reload(), toast('Correction saved.', 'The original wording is kept and can be restored.'))).catch(fail);
   const revert = (e: Evidence) => api.post(`/evidence/${e.id}/revert`).then(() => review.reload()).catch(fail);
 
-  if (!resourceId)
-    return (
-      <div className="page">
-        <div className="page-head">
-          <h1>Review</h1>
-          <p className="grow">Play a reference against its transcript, on-screen text and visual notes.</p>
-        </div>
-        <section className="panel grow scroll">
-          {sources.length === 0 ? (
-            <Empty icon={<Film size={30} />} title="No video or audio in this project yet">
-              <p>Add a reference in the Library, then open it here.</p>
-              <Link className="btn primary" to={`${base}/library`}>Go to Library</Link>
-            </Empty>
-          ) : (
-            <ul className="list" style={{ padding: 8 }}>
-              {sources.map((r) => (
-                <li key={r.id}>
-                  <Link className="list-item" to={`${base}/review/${r.id}`}>
-                    <Film size={15} /> <span className="grow truncate">{r.name}</span>
-                    <span className="muted small">{fmtTime(r.duration)}</span>
-                    {r.coverage && coverageLine('Speech', r.coverage.speech)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-    );
+  if (!resourceId) return <ReviewBrowser rows={sources} loading={listData.loading} />;
 
   if (review.error) return <div className="page"><Note kind="bad">{review.error.message} <Link to={`${base}/review`}>Choose another source</Link></Note></div>;
   if (!data) return <div className="page center"><Spinner /></div>;
@@ -148,7 +126,8 @@ export function ReviewPage() {
   const { resource, coverage } = data;
   const needsWork = [coverage.speech, coverage.visual].some((c) => ['not_run', 'partial', 'failed'].includes(c.state));
   const hasSome = evidence.length > 0;
-  const beats = analysis.data?.current?.result?.references.find((r) => r.resourceId === resource.id)?.beats ?? [];
+  const beats = (data.analysis.current?.result?.structure ?? []).map((b, i) => ({ ...b, id: `B${i}` }));
+  const runAnalysis = (recognizeFirst: boolean) => api.post(`/resources/${resource.id}/analyse`, { recognizeFirst }).then(() => (setPanelTab('analysis'), kick())).catch(fail);
   const pct = (t: number) => `${duration ? Math.min(100, Math.max(0, (t / duration) * 100)) : 0}%`;
   const missing = [...coverage.speech.missing.map((m) => ({ ...m, track: 'Speech' })), ...coverage.visual.missing.map((m) => ({ ...m, track: 'Frames' }))];
   const clickTrack = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -160,6 +139,7 @@ export function ReviewPage() {
     <div className="page">
       <div className="page-head">
         <h1>Review</h1>
+        <Link className="btn ghost sm" to={`${base}/review`} title="All references"><ChevronLeft size={14} /> All</Link>
         <select className="select" style={{ inlineSize: 'auto', maxInlineSize: 360 }} aria-label="Source" value={resource.id} onChange={(e) => navigate(`${base}/review/${e.target.value}`)}>
           {sources.map((r) => (
             <option key={r.id} value={r.id}>{r.name}</option>
@@ -214,7 +194,7 @@ export function ReviewPage() {
             </div>
             {beats.length > 0 && (
               <div className="tl-row">
-                <span title="From the current analysis">Structure</span>
+                <span title="From this video’s analysis">Structure</span>
                 <div className="tl-track" onClick={clickTrack}>
                   {beats.map((b) => (
                     <button key={b.id} className="tl-seg beat" style={{ insetInlineStart: pct(b.startS), inlineSize: `calc(${pct(b.endS - b.startS)} - 2px)` }} title={`${b.label} — ${b.role}`} onClick={(e) => (e.stopPropagation(), seek(b.startS))}>
@@ -250,7 +230,20 @@ export function ReviewPage() {
           </div>
         </section>
 
-        <section className="panel" aria-label="Evidence">
+        <section className="panel" aria-label="Evidence and analysis">
+          <div className="panel-head" role="tablist" aria-label="Panel" style={{ minBlockSize: 40, paddingBlock: 6 }}>
+            <button role="tab" aria-selected={panelTab === 'evidence'} className={`btn sm ${panelTab === 'evidence' ? 'primary' : 'ghost'}`} onClick={() => setPanelTab('evidence')}>
+              <ScanSearch size={13} /> Evidence
+            </button>
+            <button role="tab" aria-selected={panelTab === 'analysis'} className={`btn sm ${panelTab === 'analysis' ? 'primary' : 'ghost'}`} onClick={() => setPanelTab('analysis')}>
+              <Microscope size={13} /> Video analysis
+              {data.analysis.current ? <span className={`chip ${data.analysis.evidenceChanged ? 'warn' : 'ok'}`} style={{ marginInlineStart: 4 }}>{data.analysis.evidenceChanged ? 'Out of date' : 'Done'}</span> : null}
+            </button>
+          </div>
+          {panelTab === 'analysis' ? (
+            <AnalysisPanel data={data} job={analysisJob ?? (job && !hasSome ? job : undefined)} onRun={runAnalysis} onSeek={(t) => seek(t, true)} />
+          ) : (
+          <>
           <div className="panel-head" style={{ flexWrap: 'wrap' }}>
             <div className="row" role="tablist" aria-label="Filter evidence">
               {(['all', 'speech', 'screen_text', 'visual'] as const).map((f) => (
@@ -332,6 +325,8 @@ export function ReviewPage() {
               {missing.length > 4 && ` · and ${missing.length - 4} more`}. Finished parts and your corrections are kept when you retry.
             </div>
           )}
+          </>
+          )}
         </section>
       </div>
     </div>
@@ -349,5 +344,222 @@ function highlight(text: string, term: string) {
       <mark>{text.slice(i, i + t.length)}</mark>
       {text.slice(i + t.length)}
     </>
+  );
+}
+
+// ---------- File browser ----------
+
+const FILTERS: [ReviewFilter, string][] = [
+  ['all', 'All'],
+  ['not_recognised', 'Not recognised'],
+  ['recognised', 'Recognised'],
+  ['analysed', 'Analysed'],
+  ['short', 'Short-form'],
+  ['long', 'Long-form'],
+];
+
+function readPref<T extends string>(key: string, fallback: T): T {
+  try {
+    return (localStorage.getItem(key) as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function ReviewBrowser({ rows, loading }: { rows: ReviewRow[]; loading: boolean }) {
+  const { base } = useProject();
+  const navigate = useNavigate();
+  const [sort, setSortState] = useState<ReviewSort>(() => readPref('va.reviewSort', 'newest'));
+  const [filter, setFilter] = useState<ReviewFilter>('all');
+  const [query, setQuery] = useState('');
+  const setSort = (v: ReviewSort) => {
+    setSortState(v);
+    try {
+      localStorage.setItem('va.reviewSort', v);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+  const shown = sortAndFilter(rows, { sort, filter, query });
+  const count = (f: ReviewFilter) => sortAndFilter(rows, { sort, filter: f, query: '' }).length;
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <h1>Review</h1>
+        <p className="grow">Open a reference to play it against its transcript, on-screen text and frame notes — and to analyse it.</p>
+      </div>
+      <section className="panel grow" style={{ display: 'flex', flexDirection: 'column', minBlockSize: 0 }} aria-label="References">
+        <div className="panel-head" style={{ flexWrap: 'wrap', rowGap: 8 }}>
+          <label style={{ position: 'relative' }}>
+            <span className="sr-only">Search references</span>
+            <Search size={14} style={{ position: 'absolute', insetInlineStart: 9, insetBlockStart: 9, color: 'var(--ink-3)' }} />
+            <input className="input" style={{ paddingInlineStart: 28, inlineSize: 220 }} placeholder="Search name or creator" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <div className="row wrap grow" role="radiogroup" aria-label="Show">
+            {FILTERS.map(([f, label]) => (
+              <button key={f} role="radio" aria-checked={filter === f} className={`chip ${filter === f ? 'violet' : ''}`} style={{ cursor: 'pointer', border: 0 }} onClick={() => setFilter(f)}>
+                {label} {f !== 'all' && <span className="muted">{count(f)}</span>}
+              </button>
+            ))}
+          </div>
+          <label className="row small">
+            Sort
+            <select className="select" style={{ inlineSize: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value as ReviewSort)}>
+              <option value="newest">Date added — newest</option>
+              <option value="oldest">Date added — oldest</option>
+              <option value="name">Name</option>
+              <option value="duration">Duration — longest</option>
+            </select>
+          </label>
+        </div>
+        {rows.length === 0 && !loading ? (
+          <Empty icon={<Film size={30} />} title="No references yet">
+            <p>Find videos in Discover, paste links, or upload files in the Library.</p>
+            <div className="row">
+              <Link className="btn primary" to={`${base}/discover`}>Discover</Link>
+              <Link className="btn" to={`${base}/library`}>Library</Link>
+            </div>
+          </Empty>
+        ) : shown.length === 0 ? (
+          <Empty icon={<Search size={28} />} title="Nothing matches" />
+        ) : (
+          <div className="table-wrap grow" role="region" aria-label="Reference list" tabIndex={0}>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Reference</th>
+                  <th>Format</th>
+                  <th className="num">Duration</th>
+                  <th>Added</th>
+                  <th>Recognition</th>
+                  <th>Analysis</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => navigate(`${base}/review/${r.id}`)}>
+                    <td>
+                      <Link to={`${base}/review/${r.id}`} className="row" style={{ color: 'inherit', textDecoration: 'none' }} onClick={(e) => e.stopPropagation()}>
+                        <ReviewThumb r={r} />
+                        <span className="col" style={{ gap: 0, minInlineSize: 0 }}>
+                          <span className="truncate" style={{ fontWeight: 600, maxInlineSize: 380 }}>{r.name}</span>
+                          <span className="muted small truncate">
+                            {[r.source.creator, r.source.platform ? PLATFORM_LABEL[r.source.platform] ?? r.source.platform : r.origin === 'upload' ? 'Uploaded' : ''].filter(Boolean).join(' · ') || '—'}
+                          </span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td>{r.format ? <span className={`chip ${r.format === 'short' ? 'violet' : 'blue'}`}>{r.format === 'short' ? 'Short' : 'Long'}</span> : <span className="muted">—</span>}</td>
+                    <td className="num">{fmtTime(r.duration)}</td>
+                    <td className="muted">{fmtDate(r.createdAt)}</td>
+                    <td>{r.coverage && (r.coverage.speech.state === 'processing' || r.coverage.visual.state === 'processing') ? <span className="chip violet">Running…</span> : isRecognised(r) ? <span className={`chip ${r.coverage!.speech.state === 'partial' || r.coverage!.visual.state === 'partial' ? 'warn' : 'ok'}`}>{r.coverage!.speech.state === 'partial' || r.coverage!.visual.state === 'partial' ? 'Partial' : 'Done'}</span> : <span className="chip">Not yet</span>}</td>
+                    <td>{{ none: <span className="chip">Not yet</span>, processing: <span className="chip violet">Running…</span>, current: <span className="chip ok">Done</span>, stale: <span className="chip warn" title="Evidence was corrected after the analysis">Out of date</span> }[r.analysis]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function ReviewThumb({ r }: { r: Resource }) {
+  const [ok, setOk] = useState(true);
+  return (
+    <span className="thumb" style={{ inlineSize: 64, blockSize: 40 }}>
+      {r.kind === 'video' && ok ? <img src={`/api/resources/${r.id}/thumb`} alt="" loading="lazy" onError={() => setOk(false)} /> : r.kind === 'audio' ? <Music size={16} /> : <Film size={16} />}
+    </span>
+  );
+}
+
+// ---------- Per-video analysis panel ----------
+
+function AnalysisPanel({ data, job, onRun, onSeek }: { data: ReviewData; job: ReturnType<ReturnType<typeof useProject>['jobFor']>; onRun: (recognizeFirst: boolean) => void; onSeek: (t: number) => void }) {
+  const { base } = useProject();
+  const { current, evidenceChanged, last } = data.analysis;
+  const a = current?.result;
+  const recognised = data.evidence.length > 0;
+  const failed = last && last.id !== current?.id && (last.status === 'failed' || last.status === 'stopped' || last.status === 'interrupted') ? last : null;
+
+  return (
+    <div className="scroll grow panel-body col gap-12">
+      <JobStrip job={job} />
+      <NeedsProvider>Analysis uses an AI provider.</NeedsProvider>
+      {failed && !job && <Note kind="warn">The last attempt {failed.status === 'failed' ? `failed: ${failed.error ?? 'unknown reason'}` : failed.status === 'stopped' ? 'was stopped' : 'was interrupted when the app closed'}.{current ? ' The previous analysis is still shown.' : ''}</Note>}
+      {!a ? (
+        !job && (
+          <Empty icon={<Microscope size={28} />} title="Not analysed yet">
+            <p>One short breakdown of this video: its structure, the few techniques that carry it, the hook and the call to action — each linked to its moment. It runs only when you ask.</p>
+            {recognised ? (
+              <button className="btn primary" onClick={() => onRun(false)}>
+                <Sparkles size={15} /> Analyse this video
+              </button>
+            ) : (
+              <>
+                <button className="btn primary" onClick={() => onRun(true)}>
+                  <Sparkles size={15} /> Recognise and analyse
+                </button>
+                {data.estimate && <small className="muted">Recognition first: about {data.estimate.audioMinutes} min of audio and {data.estimate.frames} sampled frames. {data.estimate.note}</small>}
+              </>
+            )}
+          </Empty>
+        )
+      ) : (
+        <>
+          <div className="row wrap">
+            <span className={`chip ${a.format === 'short' ? 'violet' : 'blue'}`}>{a.format === 'short' ? 'Short-form' : 'Long-form'}</span>
+            <span className="muted small grow">Analysed {fmtDate(current!.createdAt)}</span>
+            <button className="btn sm" disabled={Boolean(job)} onClick={() => onRun(false)}>
+              <RotateCcw size={12} /> Re-run
+            </button>
+          </div>
+          {evidenceChanged && <Note kind="warn">The transcript or notes changed after this analysis. Re-run to include the changes — the current analysis is kept until a new one succeeds.</Note>}
+          <dl className="va-facts">
+            <dt>Hook</dt>
+            <dd>{a.hook}</dd>
+            <dt>Call to action</dt>
+            <dd>{a.cta}</dd>
+          </dl>
+          <div className="col gap-4">
+            <span className="eyebrow">Structure</span>
+            <ol className="va-beats">
+              {a.structure.map((b, i) => (
+                <li key={i}>
+                  <button className="va-time" onClick={() => onSeek(b.startS)} title="Play from here">
+                    {fmtTime(b.startS)}–{fmtTime(b.endS)}
+                  </button>
+                  <div>
+                    <b>{b.label}</b> <span className="muted">— {b.role}</span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="col gap-4">
+            <span className="eyebrow">Techniques</span>
+            {a.techniques.map((t, i) => (
+              <div key={i} className="va-tech">
+                <div className="row between">
+                  <b>{t.name}</b>
+                  <button className={`cite ${t.supported ? '' : 'off'}`} onClick={() => onSeek(t.startS)} title={t.supported ? 'Play this moment' : 'No recognised evidence exactly here — check the footage'}>
+                    ▶ {fmtTime(t.startS)}
+                    {t.supported ? '' : ' ≈'}
+                  </button>
+                </div>
+                <span>{t.whatItDoes}</span>
+                {t.quote && <span className="muted small">“{t.quote}”</span>}
+              </div>
+            ))}
+          </div>
+          {a.limits.length > 0 && <Note kind="plain">{a.limits.join(' · ')}</Note>}
+          <Link className="btn sm" style={{ alignSelf: 'flex-start' }} to={`${base}/insights`}>
+            Use it in a blueprint <ArrowRight size={13} />
+          </Link>
+        </>
+      )}
+    </div>
   );
 }
