@@ -139,7 +139,7 @@ async function runVisual(r: Resource, task: RecTask, ctx: JobContext, usage: (u:
   return task.meta;
 }
 
-export function startRecognition(resourceId: string): Job {
+export function startRecognition(resourceId: string, opts: { then?: (status: string) => void } = {}): Job {
   const r = getResource(resourceId);
   if (r.trashedAt) throw new HttpError(409, 'This file is in Trash.', 'Restore it first.');
   if (r.kind !== 'video' && r.kind !== 'audio') throw new HttpError(409, 'Recognition runs on video and audio files.');
@@ -179,5 +179,5 @@ export function startRecognition(resourceId: string): Job {
     }
     if (failed === todo.length && todo.length) throw new Error(tasksOf(r.id).find((t) => t.status === 'failed')?.error ?? 'Recognition failed.');
     return failed ? 'partial' : 'completed';
-  });
+  }, { onSettled: (status) => opts.then?.(status) });
 }
