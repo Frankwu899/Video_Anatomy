@@ -23,8 +23,9 @@ if answers; then
 fi
 
 load_brew
-# First run, or something went missing: do the setup first.
-if ! find_node || ! deps_ok || ! has ffmpeg; then
+# First run, something went missing, or a daily yt-dlp update is due: run setup first.
+STAMP="$SUPPORT/.yt-dlp-updated"
+if ! find_node || ! deps_ok || ! has ffmpeg || { has yt-dlp && has brew && [ -z "$(find "$STAMP" -mtime -1 2>/dev/null)" ]; }; then
   VA_NO_PAUSE=1 bash "$HERE/Setup.command" || { pause; exit 1; }
   load_brew
   find_node || { fail "Node.js is missing. Run Setup.command."; pause; exit 1; }

@@ -46,7 +46,7 @@ else
   fi
 fi
 
-# ---------- 2. ffmpeg (previews, recognition, draft videos) and yt-dlp (download from a URL) ----------
+# ---------- 2. ffmpeg (previews, recognition, draft videos) and yt-dlp (Discover, download from links) ----------
 NEED=""
 has ffmpeg && has ffprobe && ok "ffmpeg" || NEED="$NEED ffmpeg"
 has yt-dlp && ok "yt-dlp" || NEED="$NEED yt-dlp"
@@ -64,8 +64,8 @@ if [ -n "$NEED" ]; then
       if brew install "$tool"; then
         ok "${tool} installed"
       elif [ "$tool" = "yt-dlp" ]; then
-        # Optional: only needed to download videos from a link. The app works without it.
-        miss "yt-dlp could not be installed. Everything works except downloading from a link."
+        # Optional: needed for Discover and downloading from links. The app works without it.
+        miss "yt-dlp could not be installed. Everything works except Discover and downloading from links."
       else
         fail "${tool} could not be installed."; PROBLEMS=1
       fi
@@ -75,6 +75,18 @@ if [ -n "$NEED" ]; then
     echo "  Install Homebrew from https://brew.sh and run Setup again."
     PROBLEMS=1
   fi
+fi
+
+# Video sites change often and an old yt-dlp stops working with them. Keep it current,
+# at most once a day, and never let a failed update block setup.
+STAMP="$SUPPORT/.yt-dlp-updated"
+if has yt-dlp && [ -z "$(find "$STAMP" -mtime -1 2>/dev/null)" ]; then
+  if has brew && brew list --formula yt-dlp >/dev/null 2>&1; then
+    miss "Checking for a newer yt-dlp..."
+    brew upgrade yt-dlp >/dev/null 2>&1
+    ok "yt-dlp $(yt-dlp --version 2>/dev/null)"
+  fi
+  touch "$STAMP" 2>/dev/null
 fi
 
 # ---------- 3. The app's own components ----------

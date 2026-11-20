@@ -63,7 +63,8 @@ Run Setup.command any time. It only installs what is missing.
   Node.js 22     runs the app. If your Mac has none, a private copy is
                  downloaded into the app's own folder. No password needed.
   ffmpeg         video previews, recognition, and draft videos.
-  yt-dlp         downloading a video from a pasted link.
+  yt-dlp         Discover and downloading videos from links. Setup keeps it
+                 up to date (at most once a day), because video sites change often.
   App components the libraries the app is built from.
 
 ffmpeg and yt-dlp are installed with Homebrew, the standard Mac installer
