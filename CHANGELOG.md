@@ -2,6 +2,27 @@
 
 All notable changes to this project are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] — 2026-11-20
+
+### Added
+
+- **Discover workspace.** Describe what you want to make and get popular, relevant videos — short-form and long-form separately — with thumbnail, creator, views, likes, comments and age, and one line on why each is worth studying. Sources: YouTube search, YouTube hashtag Shorts and creators' Shorts and videos tabs, TikTok creators known for the genre. Select several and download. No paid services.
+- **Bulk download.** Paste any text with links; each link downloads in turn with its own status, plain-language error and retry. Duplicates and tracking parameters are removed; links already in the library are skipped. Optional “Use my browser's login” for sites that require it.
+- **Review file browser.** Thumbnails, sort by date, name or duration, search, and filters for recognition, analysis and short/long.
+- **Per-video analysis** in Review, on request: structure, up to three techniques, hook and call to action, each linked to its moment. Flagged when the evidence is later corrected.
+- **Insights blueprint.** One or more references become one blueprint — structure with timing, 3–5 techniques, what to avoid, and options where sources differ — classified as single, series or mixed. Short- and long-form are never combined. **Use this blueprint** attaches it to a video in Plan.
+- Directions name the blueprint beats and techniques they use.
+- `npm run check:discovery` for real searches and downloads.
+
+### Changed
+
+- The old multi-reference analysis is replaced by the blueprint; earlier results stay readable.
+- Mac setup keeps yt-dlp up to date (at most once a day, never blocking).
+
+### Not yet verified
+
+- Real downloads (blocked by the build machine's network). Instagram discovery with a browser login. See `docs/VALIDATION.md`.
+
 ## [0.1.3] — 2026-11-19
 
 ### Fixed

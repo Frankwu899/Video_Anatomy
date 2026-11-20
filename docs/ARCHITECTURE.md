@@ -34,12 +34,15 @@ All ids are prefixed random strings (`res_…`, `vid_…`). That makes them reco
 | `messages`, `proposals` | Brief conversation | Proposals are *pending only*; adopting or dismissing deletes the row |
 | `folders`, `resources` | Library | A resource's file is named by its id, so rename and move change one column and cannot break a link. `selected` and `production_use` are independent flags |
 | `rec_tasks`, `evidence` | Recognition | One task per audio chunk or frame batch. Evidence rows keep `original_text` once corrected |
-| `analyses` | Analysis | One row per run. The *current* analysis is the newest successful row, so a failed run cannot displace a good one |
+| `video_analyses` | One reference’s own analysis (Review) | One row per run; the newest successful row is current. Stores a fingerprint of the evidence content so a later correction marks it “out of date” without discarding it |
+| `blueprints` | Insights blueprint | One row per run over a set of references; the newest successful row is current. Videos point at the blueprint they are planned from (`videos.blueprint_id`) |
+| `analyses` | Earlier multi-reference analyses (v0.1) | Read-only; kept so older projects open unchanged |
 | `series`, `videos` | Plan | A video holds the working storyboard (`storyboard_json`) |
 | `directions` | Direction | Versions share a `lineage_id`. Approval is a timestamp on one row |
 | `storyboard_versions` | Saved Storyboard Sheet | Immutable snapshots; CSV is rendered from these |
 | `generations`, `drafts` | AI production | Each row names the storyboard version it was made from |
-| `discovery_runs`, `candidates` | Discovery | A run stores its method, scope and limits alongside the results |
+| `discovery_runs`, `candidates` | Discover | A run stores its plan (searches, hashtags, creators), per-platform outcome, method, scope and limits alongside the results. Candidates carry short/long format |
+| `acquisitions` | Bulk download | One row per link: status, plain-language error, resulting resource. Lets one link fail or retry without touching the rest |
 | `jobs` | Long-running work | Progress, status, and measured usage (calls, tokens, audio seconds, wall time) |
 
 Trash is a `trashed_at` timestamp plus a `trash_batch`, so a folder and its contents — or a series and its videos — restore together.
@@ -75,6 +78,36 @@ Things enforced in code rather than trusted to the model:
 - that shots are contiguous, ordered and numbered;
 - that user-edited shots return verbatim after regeneration;
 - that an edit plan references only eligible assets, trims inside real durations, and uses on-screen text from the saved storyboard.
+
+## Discover
+
+```
+request ─▶ plan (skill: queries, hashtags, creators known for the genre)
+        ─▶ read sources through yt-dlp, 4 at a time
+             YouTube  search (type filter) · search (Shorts filter) · /hashtag/<tag>/shorts · /@creator/shorts · /@creator/videos
+             TikTok   /@creator  (recent videos with views, likes, comments, shares, date)
+             Instagram /<creator>/  (only lists videos with the person's browser login)
+        ─▶ one entry per video (video id, whatever the link form) · only the formats asked for
+        ─▶ shortlist fairly: up to 12 per source, in turn, 60 per platform+format
+        ─▶ judge relevance in parallel batches (skill; no view counts shown)
+        ─▶ rank per format: relevance gate, then popularity within platform+format
+```
+
+Short = vertical or 90 s and under (`formatOf` in `shared/types.ts`, used everywhere). Every platform's outcome — found, nothing found, or blocked with a reason — is stored and shown. Nothing works around CAPTCHAs, request signing or logins; the only login used is the person's own browser session, per download or search, when they tick the box (`--cookies-from-browser`).
+
+## Insights: from one video to a blueprint
+
+```
+Review   reference ─▶ [recognise] ─▶ video-analysis skill ─▶ video_analyses row
+                                     structure 3–7 beats · ≤3 techniques · hook · CTA   (times clamped, citations checked)
+Insights selected references ─▶ refuse if short and long are mixed (offer the split)
+                             ─▶ analyse the ones without a current analysis (same job, with Stop)
+                             ─▶ blueprint-synthesis skill: analyses + short evidence excerpts at the cited moments
+                             ─▶ code checks: set type vs. creators, citations → real references and moments,
+                                shares normalised to 100, caps on counts, options only for mixed sets
+Plan     video.blueprint_id ─▶ creative-direction skill receives structure, techniques, avoid
+                             ─▶ usesBeats / usesTechniques kept only if they name something in the blueprint
+```
 
 ## Recognition pipeline
 

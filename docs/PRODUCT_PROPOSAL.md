@@ -4,6 +4,8 @@ This is the response requested in [PRD §15](PRD.md#15-expected-response-from-th
 
 **A note on sequencing.** The PRD asks for this proposal to be reviewed before implementation begins. The owner's instruction for this session was to build the app, so the proposal and a first implementation are delivered together. The implementation is a working starting point, not a claim that the proposal has been approved: §7 lists the decisions that are still the owner's, and each one can change what is built.
 
+**Update — v0.2 (20 November 2026).** Owner decisions since this proposal: no paid data services; Discover must return real videos, attempted directly; no ad/sponsorship labels; short- and long-form kept apart; per-video analysis lives in Review and runs on request; Insights produces one blueprint (structure → techniques → avoid → “Use this blueprint”). Real runs changed one assessment below: TikTok *is* usable for discovery through creators' pages (keyword and hashtag search are not), and YouTube needs no API key — yt-dlp reads search, hashtag Shorts and creator tabs. Instagram still needs a login. The agreed brief is `docs/prompts/2026-11-20-discover-review-insights.md`; results are in `docs/VALIDATION.md`.
+
 Throughout, three labels are kept apart:
 
 - **Built** — implemented in this repository.

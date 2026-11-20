@@ -67,6 +67,10 @@ The PRD requires Modern Web Guidance for layout, responsive behaviour, scrolling
 
 Menus use the Popover API (`popover="auto"`) following the dialog guide's rule that menus are popovers, not dialogs. The dedicated `menu` guide was **not** read in full; menu items are plain buttons with `role="menuitem"` and do not implement arrow-key roving focus.
 
+### v0.2 interface work
+
+The bundled `tabs` guide was read for the new tab bars (Discover results, the Review panel, evidence filters). Applied: buttons with `type="button"`, roving `tabindex` with arrow-key, Home and End navigation where selection follows focus, `role="tabpanel"` labelled by its tab, and a selected state shown by an underline as well as colour, drawn with a border on a pseudo-element so it survives forced-colours mode (“Do not indicate the selected tab with color alone”). Not applied: `focusgroup` (not yet widely available) and `hidden="until-found"` panels — only the active panel is rendered. Other new UI reuses patterns already checked: native `<dialog>` for the bulk-download and blueprint dialogs, IME-safe Enter on the Discover field, sticky toolbar for results.
+
 ### Not yet checked against the guidance
 
 Toasts (`persistent-toast-notifications`), drag-and-drop upload (`drag-and-drop`), the tabs pattern used for evidence filters (`tabs`), and the full `accessibility` guide. These are reasonable next reads before further interface work.

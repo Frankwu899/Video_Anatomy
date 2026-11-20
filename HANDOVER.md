@@ -19,11 +19,13 @@ cd Video_Anatomy && npm install && npm run doctor
 npm run dev
 ```
 
-## State
+## State (v0.2.0)
 
-- The full PRD workflow is built: Brief, Library, Review, Insights, Plan, Produce.
-- 40 automated tests and a browser smoke test pass. OpenAI was run for real on a short synthetic clip with `gpt-6.1-sol` (the owner's model) and `whisper-1`.
-- **Never run against the real service:** Higgsfield generation, YouTube Discovery, yt-dlp downloads.
+- Seven workspaces: Brief, **Discover**, Library, Review, Insights, Plan, Produce.
+- **Discover** returns real popular videos (YouTube search, hashtag Shorts, creator tabs; TikTok creators), short- and long-form apart, and downloads them in bulk. Real searches verified from the cloud machine; **downloads not yet verified** (that machine's network blocked video file servers).
+- **Review** is a file browser; each video has its own analysis, run on request.
+- **Insights** turns one or more references into one blueprint (single / series / mixed) that Plan builds directions on.
+- 51 automated tests and the browser smoke test pass. Real `gpt-6.1-sol` run passes all checks, including blueprints.
 - Mac package: `npm run package:mac` → `release/Video-Anatomy-<version>-mac.zip`. Standard in `docs/PACKAGING.md`.
 
 ## Decisions already made by the owner
@@ -31,6 +33,9 @@ npm run dev
 - Keep the MIT licence.
 - Model: `gpt-6.1-sol`.
 - Downloading web videos by URL is allowed, from any site.
+- No paid search or scraping services; TikTok/Instagram discovery attempted directly, with pasted links as the fallback.
+- No ad/sponsorship labels. Short- and long-form are kept apart.
+- Per-video analysis lives in Review and runs only on request; Insights produces one blueprint (structure → techniques → avoid → Use this blueprint).
 - Higgsfield: only plan credits are confirmed; API access is unknown. Generation testing is deferred.
 - Every zip for teammates must contain a readme, a setup/environment check that installs what is missing, and the software.
 
@@ -40,12 +45,12 @@ The agreed coding prompt for v0.2.0 (Discover, Review, Insights rework) is `docs
 
 ## Open items, most useful first
 
-1. **Confirm the Mac zip opens the app on a real Mac.** 0.1.0 could not be opened by double-click. With 0.1.1 the owner ran both scripts but no browser appeared; the cause is unknown because the Mac was not connected to the session. The real cause turned out to be a bash 3.2 bug in Setup (`tool?: unbound variable`), fixed in 0.1.3. 0.1.2+ also shows a READY line with the address and writes `~/Library/Application Support/Video Anatomy/last-start.log` — ask for that log if it still fails.
-2. Run recognition and analysis on real, permitted footage (English and Chinese, with music) and have a professional judge the insights. See `docs/VALIDATION.md`.
-3. Install yt-dlp and try real URL downloads; add a YouTube Data API key and try Discovery.
-4. Test Higgsfield generation once API access is settled. Fallback: generate on the website, upload clips into Production Assets.
-5. On GitHub, set `main` as the default branch (Settings → Branches).
-6. Not built: narration (text-to-speech) in drafts; Windows package; Apple signing.
+1. **Verify real downloads on a Mac:** `npm run check:discovery -- "phone unboxing"`, then with `DISCOVERY_BROWSER=chrome` for Instagram. Record results in `docs/VALIDATION.md`.
+2. **Confirm the 0.2.0 Mac zip starts** (first start from Terminal with `bash` + drag; see the package README). 0.1.3 fixed the bash 3.2 crash; not yet confirmed by the owner.
+3. Run recognition, video analysis and blueprints on real, permitted footage (English and Chinese, with music) and have a professional judge the blueprints.
+4. Higgsfield generation once API access is settled (fallback: generate on the website, upload clips into Production Assets).
+5. On GitHub, set `main` as the default branch.
+6. Not built: narration (text-to-speech) in drafts; Windows package; Apple signing; headless-browser crawling of TikTok/Instagram search (would require working around their protections).
 
 ## Things that are easy to get wrong
 
