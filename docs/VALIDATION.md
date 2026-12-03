@@ -14,6 +14,8 @@ The PRD asks that automated tests, synthetic fixtures, real provider tests and o
 | Real downloads (yt-dlp) | **Not verified.** Every attempt from the cloud machine was blocked by that machine’s network, not by the app | Must be run once on a home Mac — see below |
 | Real Higgsfield calls | **Not run** | — |
 | Real YouTube Data API calls | **Not run** | Optional source; not needed for Discover any more |
+| Mac package from a fresh unzip | **Starts** (Linux simulation of the scripts, Node downloaded and verified, components installed, READY) | Not yet confirmed by the owner on macOS |
+| Windows package | **Built; scripts not executed.** The PowerShell scripts could not be run in the build environment. Checked: download sources and their SHA-256 lists exist for x64 and ARM64; the ffmpeg zip layout; npm installs the Windows build of the app’s components from the lockfile | Needs one run on a Windows 10/11 PC |
 | Observed use by a professional | **Not done** | — |
 
 No claim is made about recognition accuracy on real footage, analysis quality as judged by a professional, generation fidelity, platform coverage, or usability.

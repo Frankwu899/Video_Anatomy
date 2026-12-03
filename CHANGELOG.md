@@ -13,6 +13,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - **Insights blueprint.** One or more references become one blueprint — structure with timing, 3–5 techniques, what to avoid, and options where sources differ — classified as single, series or mixed. Short- and long-form are never combined. **Use this blueprint** attaches it to a video in Plan.
 - Directions name the blueprint beats and techniques they use.
 - `npm run check:discovery` for real searches and downloads.
+- **Windows package** (`npm run package:windows`; both with `npm run package:all`): README, Setup and Start launchers; setup installs private, checksum-verified copies of Node.js, ffmpeg and yt-dlp without administrator rights.
 
 ### Changed
 

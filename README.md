@@ -29,9 +29,9 @@ Video Anatomy is a course project (COMM586). It is for marketers, agency strateg
 
 The distinction matters: a passing test with a synthetic provider proves the workflow, storage and recovery rules. One real run on a 20-second clip proves the OpenAI integration works. Neither says how well it handles your footage, whether the analysis is good, or anything about Higgsfield, YouTube, TikTok or Instagram. See [docs/VALIDATION.md](docs/VALIDATION.md) for exactly what was and was not exercised, and a short checklist for your first real-provider run.
 
-## Download for Mac
+## Download for Mac or Windows
 
-Teammates who just want to use the app do not need any of the developer steps below. Give them the zip built with `npm run package:mac`: they unzip it and double-click **Start Video Anatomy.command**. Setup of Node.js, ffmpeg and yt-dlp is automatic. See [docs/PACKAGING.md](docs/PACKAGING.md).
+People who just want to use the app do not need any of the developer steps below. `npm run package:all` builds a Mac zip and a Windows zip. Each contains a plain `README.txt`, a **Setup** environment check that installs whatever is missing (Node.js, ffmpeg, yt-dlp — no administrator rights needed on Windows), and a **Start Video Anatomy** launcher. See [docs/PACKAGING.md](docs/PACKAGING.md).
 
 ## Quick start (developers)
 
